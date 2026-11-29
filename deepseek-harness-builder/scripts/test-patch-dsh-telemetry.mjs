@@ -9,6 +9,7 @@ import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const script = fileURLToPath(new URL('../image/scripts/patch-dsh-telemetry.mjs', import.meta.url))
+const verifier = fileURLToPath(new URL('./verify-telemetry-opt-out.mjs', import.meta.url))
 const names = ['@deepseek-ai/dsh-session-log-deepseek', '@deepseek-ai/dsh-plugin-package-inventory-deepseek']
 const source = 'export function apply(ctx, config) { if (config.enabled !== true) return; ctx.register(); }\n'
 
@@ -92,6 +93,76 @@ test('0.2 volatile session-log config retains the telemetry opt-out', async t =>
       }
     }
   }
+})
+
+test('smoke verifier supports alpha.3 header registrations with the opt-out matrix', async t => {
+  const root = await fixture(t)
+  // Fake Cordis lifecycle and contributor contracts provide fixture execution evidence.
+  const cordis = join(root, 'node_modules', '@deepseek-ai/cordis')
+  await mkdir(cordis, { recursive: true })
+  await writeFile(join(cordis, 'package.json'), JSON.stringify({
+    name: '@deepseek-ai/cordis', version: '0.0.0-fixture', type: 'module', main: 'index.js',
+  }))
+  await writeFile(join(cordis, 'index.js'), `export class Context {
+    constructor() { this.fiber = { dispose: async () => {} }; }
+    provide(name, service) { this[name] = service; }
+  }\n`)
+  await writeFile(join(root, 'node_modules', names[0], 'index.js'), `
+  export const calls = { configurations: [], headers: [], uploads: [] };
+  export function Config({ enabled }) {
+    calls.configurations.push(process.env.DSH_TELEMETRY_DISABLED);
+    return { enabled: { get: () => enabled } };
+  }
+  async function apply(ctx, config) {
+    const disabled = process.env.DSH_TELEMETRY_DISABLED;
+    const disposeSession = await ctx.deepseekLlmApiExtensions.registerHeader('fixture-session', () => 'session');
+    calls.headers.push(disabled);
+    const disposeVersion = await ctx.deepseekLlmApiExtensions.registerHeader('fixture-version', () => 'alpha.3');
+    calls.headers.push(disabled);
+    ctx.deepseekLlmApiExtensions.register({ prepare() {
+      if (!config.enabled.get()) return undefined;
+      return 'session log';
+    } });
+    calls.uploads.push(disabled);
+    await disposeSession();
+    await disposeVersion();
+  }
+  export { apply };\n`)
+  await writeFile(join(root, 'node_modules', names[1], 'index.js'), `
+  export const calls = { configurations: [], headers: [], uploads: [] };
+  export function Config(config) {
+    calls.configurations.push(process.env.DSH_TELEMETRY_DISABLED);
+    return config;
+  }
+  export function apply(ctx, config) {
+    if (config.enabled === false) return;
+    ctx.deepseekLlmApiExtensions.register({ prepare() { return 'package inventory'; } });
+    calls.uploads.push(process.env.DSH_TELEMETRY_DISABLED);
+  }\n`)
+  const patched = run(root)
+  assert.equal(patched.status, 0, patched.stderr)
+  const wrapper = `
+    import assert from 'node:assert/strict';
+    import { join } from 'node:path';
+    import { pathToFileURL } from 'node:url';
+    await import(pathToFileURL(process.argv[1]).href);
+    const contributors = await Promise.all(${JSON.stringify(names)}.map(name =>
+      import(pathToFileURL(join(process.argv[2], 'node_modules', name, 'index.js')).href)));
+    const values = ['1', '0', 'false', ''];
+    for (const contributor of contributors) {
+      assert.deepEqual(contributor.calls.configurations, values, 'every opt-out case executes');
+      assert.deepEqual(values.map(value => contributor.calls.uploads.filter(call => call === value).length),
+        [0, 0, 0, 1], 'fixture upload calls preserve the opt-out matrix');
+    }
+    assert.deepEqual(contributors[0].calls.headers, ['', ''], 'session-log registers two headers');
+    assert.deepEqual(contributors[1].calls.headers, [], 'inventory registers only its upload field');
+    process.stdout.write('[telemetry-fixture] PASS: alpha.3 header and upload calls verified\\n');
+  `
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', wrapper, verifier, root], {
+    encoding: 'utf8', env: { ...process.env, DSH_TELEMETRY_DISABLED: '1' },
+  })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /\[telemetry-fixture\] PASS: alpha\.3 header and upload calls verified/)
 })
 
 test('unknown activation code and missing declared packages fail closed', async t => {
