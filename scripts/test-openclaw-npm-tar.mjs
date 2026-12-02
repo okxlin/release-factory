@@ -231,6 +231,119 @@ const streamChecks = `
   })().catch(error => { console.error(error); process.exitCode = 1; });
 `;
 
+const sourceLifetimeChecks = `
+  const assert = require('node:assert/strict');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const {createRequire} = require('node:module');
+  const {Readable} = require('node:stream');
+  const {pipeline} = require('node:stream/promises');
+  const {gzipSync} = require('node:zlib');
+  const npmRequire = createRequire(process.argv[1]);
+  const tar = npmRequire('tar');
+  const {Header} = npmRequire(path.join(path.dirname(process.argv[1]), 'node_modules/tar.reviewed-old'));
+  const header = Buffer.alloc(512);
+  new Header({path: 'payload.txt', type: 'File', size: 5, mode: 0o644, uid: 0, gid: 0,
+    mtime: new Date(0)}).encode(header);
+  const record = Buffer.concat([header, Buffer.from('valid'), Buffer.alloc(507)]);
+  const raw = Buffer.concat([record, Buffer.alloc(1024)]);
+  // tar 8 reads a 512-byte format probe before opening a compressed input.
+  // Stored gzip ensures the parser can finish while the source is still open.
+  const gzip = gzipSync(raw, {level: 0});
+  assert.ok(gzip.length >= 512);
+  const fragmented = async function* (bytes) {
+    for (let offset = 0; offset < bytes.length; offset += 37) {
+      yield bytes.subarray(offset, offset + 37);
+      await new Promise(resolve => setImmediate(resolve));
+    }
+  };
+  const failures = [];
+  const check = async (name, run) => {
+    try { await run(); console.log(name + ': PASS'); }
+    catch (error) {
+      failures.push({name, code: error.code, message: error.message});
+      console.log(name + ': FAIL ' + error.code + ' ' + error.message);
+    }
+  };
+  (async () => {
+    for (const method of ['list', 'extract']) {
+      let index = 0;
+      const sinkFor = () => {
+        const entries = [];
+        const destination = path.join(process.argv[2], method + '-' + index++);
+        fs.mkdirSync(destination);
+        const sink = method === 'list' ? tar.list({strict: true, onentry(entry) {
+          entries.push(entry.path); entry.resume();
+        }}) : tar.extract({cwd: destination, strict: true});
+        const verify = () => method === 'list' ? assert.deepEqual(entries, ['payload.txt'])
+          : assert.equal(fs.readFileSync(path.join(destination, 'payload.txt'), 'utf8'), 'valid');
+        return {sink, verify};
+      };
+      for (const [format, prefix, tail] of [
+        ['raw', raw, Buffer.concat([Buffer.alloc(4096), Buffer.from('transport tail')])],
+        ['gzip', gzip, Buffer.alloc(4096)],
+      ]) {
+        await check(method + ' ' + format + ' delayed tail', async () => {
+          const {sink, verify} = sinkFor();
+          let sourceEnded = false;
+          let parsedBeforeSourceEnd = false;
+          let bytesRead = 0;
+          sink.on('finish', () => assert.equal(sourceEnded, true, 'finish must wait for source EOF'));
+          sink.on('end', () => assert.equal(sourceEnded, true, 'end must wait for source EOF'));
+          const source = Readable.from((async function* () {
+            bytesRead += prefix.length; yield prefix;
+            // Force tar's real parser to finish before the transport sends its
+            // tail. This is the registry-input cancellation regression seam.
+            await sink.operation;
+            parsedBeforeSourceEnd = !sourceEnded;
+            for await (const chunk of fragmented(tail)) { bytesRead += chunk.length; yield chunk; }
+            sourceEnded = true;
+          })(), {objectMode: false, highWaterMark: 1});
+          await pipeline(source, sink);
+          assert.equal(parsedBeforeSourceEnd, true);
+          assert.equal(sourceEnded, true);
+          assert.equal(bytesRead, prefix.length + tail.length);
+          verify();
+        });
+        await check(method + ' ' + format + ' fragmented archive', async () => {
+          const {sink, verify} = sinkFor();
+          await pipeline(Readable.from(fragmented(Buffer.concat([prefix, tail]))), sink);
+          verify();
+        });
+        await check(method + ' ' + format + ' late source error', async () => {
+          const {sink} = sinkFor();
+          const sourceError = new Error('source failed after parser EOF');
+          const source = Readable.from((async function* () {
+            yield prefix;
+            await sink.operation;
+            throw sourceError;
+          })(), {objectMode: false, highWaterMark: 1});
+          await assert.rejects(pipeline(source, sink), error => error === sourceError);
+        });
+      }
+      const badHeader = Buffer.from(raw); badHeader[0] ^= 1;
+      // Keep the checksum probe small enough that tar 8 reads the complete
+      // compressed input; upstream tar does not validate an unread footer.
+      const checkedGzip = gzipSync(raw);
+      const badGzip = Buffer.from(checkedGzip); badGzip[badGzip.length - 8] ^= 1;
+      for (const [name, bytes, code] of [
+        ['bad header checksum', badHeader, 'TAR_ENTRY_INVALID'],
+        ['truncated raw header', record.subarray(0, 256), 'TAR_BAD_ARCHIVE'],
+        ['truncated raw body', record.subarray(0, 514), 'TAR_BAD_ARCHIVE'],
+        ['bad gzip checksum', badGzip, 'Z_DATA_ERROR'],
+        ['truncated gzip body', checkedGzip.subarray(0, Math.floor(checkedGzip.length / 2)), 'Z_BUF_ERROR'],
+      ]) {
+        await check(method + ' ' + name, async () => {
+          const {sink} = sinkFor();
+          await assert.rejects(pipeline(Readable.from(fragmented(bytes)), sink), error => error.code === code);
+        });
+      }
+    }
+    assert.deepEqual(failures, [], 'source lifetime/error regressions: ' + JSON.stringify(failures));
+    console.log('archive source EOF, delayed tails, parser and source errors passed');
+  })().catch(error => { console.error(error); process.exitCode = 1; });
+`;
+
 for (const version of ['12.2.1', '11.21.3']) {
   test(`preserves real npm ${version} pack, install, diff and stream consumers with reviewed tar 8`, {timeout: 180000}, async () => {
     const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'openclaw-npm-tar-'));
@@ -257,6 +370,7 @@ for (const version of ['12.2.1', '11.21.3']) {
         'the control must fail at npm\'s real Node-stream consumer');
       installCompatibility(bundledTar);
       assert.equal(npm(cli, temporary, ['--version']).trim(), version);
+      install(cli, temporary, baseline, 'legacy-archive-install');
       const repaired = pack(cli, temporary, source, 'repaired');
       const repaired2 = pack(cli, temporary, source2, 'repaired2');
       const installed = install(cli, temporary, repaired, 'repaired-install');
@@ -279,3 +393,56 @@ for (const version of ['12.2.1', '11.21.3']) {
     }
   });
 }
+
+test('drains archive sources after parser EOF, preserves errors and installs Gemini with a cold npm cache', {timeout: 180000}, async () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'openclaw-npm-tar-lifetime-'));
+  try {
+    fs.writeFileSync(path.join(temporary, 'package.json'), JSON.stringify({private: true, dependencies: {npm: '11.21.3'}}));
+    execFileSync('npm', ['install', '--prefix', temporary, '--ignore-scripts', '--package-lock=false',
+      '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org'], {timeout: 120000, stdio: 'pipe'});
+    const packageFile = path.join(temporary, 'node_modules/npm/package.json');
+    const bundledTar = path.join(temporary, 'node_modules/npm/node_modules/tar');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(bundledTar, 'package.json'))).version, '7.5.22');
+    await replaceTar(bundledTar, temporary);
+    installCompatibility(bundledTar);
+    const destination = path.join(temporary, 'source-lifetime');
+    fs.mkdirSync(destination);
+    const check = spawnSync(process.execPath, ['-e', sourceLifetimeChecks, packageFile, destination],
+      {cwd: temporary, encoding: 'utf8', timeout: 15000});
+    assert.equal(check.error, undefined, check.error?.message);
+    assert.equal(check.status, 0, check.stderr || check.stdout);
+    assert.match(check.stdout, /source EOF, delayed tails, parser and source errors passed/);
+    // Reproduce the failed browser-image install with the actual committed
+    // runtime lock and registry responses, rather than locally packed archives.
+    const runtime = new URL('../gemini-skill-browser-builder/image/runtime/', import.meta.url);
+    const project = path.join(temporary, 'gemini-runtime');
+    const cache = path.join(temporary, 'cold-registry-cache');
+    fs.mkdirSync(project);
+    assert.equal(fs.existsSync(cache), false);
+    const packageBytes = fs.readFileSync(new URL('package.json', runtime));
+    const lockBytes = fs.readFileSync(new URL('package-lock.json', runtime));
+    const manifest = JSON.parse(packageBytes);
+    const lock = JSON.parse(lockBytes);
+    assert.deepEqual(lock.packages[''].dependencies, manifest.dependencies);
+    for (const pkg of Object.values(lock.packages)) {
+      if (pkg.resolved) {
+        assert.equal(new URL(pkg.resolved).origin, 'https://registry.npmjs.org');
+        assert.match(pkg.integrity, /^sha512-/);
+      }
+    }
+    fs.writeFileSync(path.join(project, 'package.json'), packageBytes);
+    fs.writeFileSync(path.join(project, 'package-lock.json'), lockBytes);
+    const output = execFileSync(process.execPath, [path.join(temporary, 'node_modules/npm/bin/npm-cli.js'),
+      'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund',
+      '--registry=https://registry.npmjs.org', '--cache', cache],
+      {cwd: project, encoding: 'utf8', timeout: 120000, stdio: ['ignore', 'pipe', 'pipe']});
+    assert.match(output, /added \d+ packages/);
+    for (const [name, version] of Object.entries(manifest.dependencies)) {
+      assert.equal(JSON.parse(fs.readFileSync(path.join(project, 'node_modules', name, 'package.json'))).version, version);
+    }
+    assert.deepEqual(fs.readFileSync(path.join(project, 'package.json')), packageBytes);
+    assert.deepEqual(fs.readFileSync(path.join(project, 'package-lock.json')), lockBytes);
+  } finally {
+    fs.rmSync(temporary, {recursive: true});
+  }
+});

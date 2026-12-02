@@ -76,8 +76,38 @@ class ArchiveInput extends Writable {
     if (this.writer) return;
     const input = new TransformStream();
     this.writer = input.writable.getWriter();
+    this.reader = input.readable.getReader();
+    const source = {
+      next: () => {
+        const read = this.reader.read();
+        this.inputRead = read;
+        return read.finally(() => {
+          if (this.inputRead === read) this.inputRead = undefined;
+        });
+      },
+      return: () => {
+        // tar stops at its EOF blocks, before a registry response necessarily
+        // ends. Drain the transport without cancelling this stream's writer.
+        // Keeping the same reader preserves backpressure and observes errors
+        // from the remaining input rather than reporting extraction early.
+        if (!this.drained) {
+          this.drained = (async () => {
+            try {
+              while (!(await this.reader.read()).done) { /* discard transport tail */ }
+            } finally {
+              // The gzip feeder can still have one input read in flight.
+              await this.inputRead?.catch(() => {});
+              this.reader.releaseLock();
+            }
+          })();
+          this.drained.catch(error => this.destroy(error));
+        }
+        return { value: undefined, done: true };
+      },
+      [Symbol.asyncIterator]() { return this; },
+    };
     this.operation = Promise.resolve().then(() =>
-      this.run({ ...this.options, input: input.readable }, this.files, this.cancel.signal));
+      this.run({ ...this.options, input: source }, this.files, this.cancel.signal));
     // Install the rejection handler before a consumer can pipe into us. The
     // Node error event remains the consumer's single failure signal.
     this.operation.catch(error => this.destroy(error));
@@ -95,7 +125,7 @@ class ArchiveInput extends Writable {
       return;
     }
     this.initialize();
-    this.writer.close().then(() => this.operation).then(() => {
+    this.writer.close().then(() => this.operation).then(() => this.drained).then(() => {
       callback();
       this.emit('end'); // pacote waits for extraction, rather than input EOF.
     }, callback);
@@ -104,7 +134,11 @@ class ArchiveInput extends Writable {
   _destroy(error, callback) {
     this.cancel.abort(error ?? new Error('npm tar input closed'));
     if (!this.writer) return callback(error);
-    this.writer.abort(error).catch(() => {}).then(() => callback(error));
+    this.writer.abort(error).catch(() => {})
+      .then(() => this.reader.cancel(error).catch(() => {}))
+      .then(() => this.inputRead?.catch(() => {}))
+      .then(() => this.drained?.catch(() => {}))
+      .then(() => { this.reader.releaseLock(); callback(error); }, callback);
   }
 }
 
