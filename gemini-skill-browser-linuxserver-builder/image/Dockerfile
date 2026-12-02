@@ -76,10 +76,11 @@ RUN --mount=type=bind,source=gemini-skill-browser-builder/configs/components.jso
     && rmdir "${pip_stage}"
 
 COPY openclaw-builder/image/patch-vendored-deps.mjs /tmp/patch-npm-bundles.mjs
+COPY openclaw-builder/image/npm-tar-compat.cjs /tmp/npm-tar-compat.cjs
 COPY openclaw-builder/configs/components.json /tmp/npm-bundle-components.json
 RUN node --input-type=module -e 'import fs from "node:fs"; import {patchNpmBundles} from "/tmp/patch-npm-bundles.mjs"; await patchNpmBundles("/usr/local/lib/node_modules", JSON.parse(fs.readFileSync("/tmp/npm-bundle-components.json", "utf8")).npm_bundled);' \
     && npm --version \
-    && rm /tmp/patch-npm-bundles.mjs /tmp/npm-bundle-components.json
+    && rm /tmp/patch-npm-bundles.mjs /tmp/npm-bundle-components.json /tmp/npm-tar-compat.cjs
 
 # Debian's stable nginx currently lacks fixes already shipped by nginx.org.
 # Keep a newer base package when available; the fallback is integrity-pinned.

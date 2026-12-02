@@ -56,6 +56,7 @@ run_case() {
   test "$(grep -Fc -- '/app/node_modules/vitest' "${dockerfile}")" -eq 1
   test "$(grep -Fc -- 'node /tmp/prune-native-typescript.mjs /app' "${dockerfile}")" -eq 1
   test -f "${fixture_dir}/.release-factory-runtime/prune-native-typescript.mjs"
+  cmp "${script_dir}/../openclaw-builder/image/npm-tar-compat.cjs" "${fixture_dir}/.release-factory-runtime/npm-tar-compat.cjs"
   python3 - "${dockerfile}" <<'PY'
 from pathlib import Path
 import sys

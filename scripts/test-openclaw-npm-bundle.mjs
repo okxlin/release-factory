@@ -109,18 +109,18 @@ test('repairs the complete real npm 12.2.1 pnpm bundle and preserves its CLI', {
     assert.equal(JSON.parse(packageBytes).version, version);
     const bundled = name => path.join(directory, 'node_modules', name);
     const sourceVersions = {'brace-expansion': '5.0.12', undici: '6.29.0',
-      'ip-address': '10.7.2', 'postcss-selector-parser': '7.1.6'};
+      'ip-address': '10.7.2', 'postcss-selector-parser': '7.1.6', tar: '7.5.22'};
     assert.deepEqual(Object.keys(pins).sort(), Object.keys(sourceVersions).sort());
     for (const [name, version] of Object.entries(sourceVersions)) {
       assert.equal(JSON.parse(fs.readFileSync(path.join(bundled(name), 'package.json'))).version, version);
     }
     await patchNpmBundles(root, pins);
     const licenses = {'brace-expansion': ['LICENSE'], undici: ['LICENSE', 'lib/web/fetch/LICENSE'],
-      'ip-address': ['LICENSE'], 'postcss-selector-parser': ['LICENSE-MIT']};
+      'ip-address': ['LICENSE'], 'postcss-selector-parser': ['LICENSE-MIT'], tar: ['LICENSE.md']};
     for (const [name, pin] of Object.entries(pins)) {
       const repaired = JSON.parse(fs.readFileSync(path.join(bundled(name), 'package.json')));
       assert.equal(repaired.version, pin.version);
-      assert.equal(repaired.license, 'MIT');
+      assert.equal(repaired.license, name === 'tar' ? 'BlueOak-1.0.0' : 'MIT');
       for (const license of licenses[name]) {
         assert.ok(fs.readFileSync(path.join(bundled(name), license), 'utf8').trim(), `missing ${name} ${license}`);
       }
@@ -139,7 +139,7 @@ test('repairs the complete real npm 12.2.1 pnpm bundle and preserves its CLI', {
     assert.equal(result.status, 0, result.stderr || result.stdout);
     assert.match(result.stdout, /without an orphan stream/);
     const unknownVersions = {'brace-expansion': '5.1.1', undici: '6.29.2',
-      'ip-address': '10.7.8', 'postcss-selector-parser': '7.2.2'};
+      'ip-address': '10.7.8', 'postcss-selector-parser': '7.2.2', tar: '8.0.6'};
     for (const [name, version] of Object.entries(unknownVersions)) {
       const packageFile = path.join(bundled(name), 'package.json');
       const repairedPackage = fs.readFileSync(packageFile);

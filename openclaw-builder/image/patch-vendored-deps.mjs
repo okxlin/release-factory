@@ -48,7 +48,7 @@ export async function patchNpmBundles(root, pins) {
     bundles = [path.join(npm, 'node_modules')];
   }
   for (const [name, pin] of Object.entries(pins)) {
-    assert.ok(['brace-expansion', 'undici', 'ip-address', 'postcss-selector-parser'].includes(name));
+    assert.ok(['brace-expansion', 'undici', 'ip-address', 'postcss-selector-parser', 'tar'].includes(name));
     assert.match(pin.version, /^\d+\.\d+\.\d+$/);
     assert.equal(pin.url, `https://registry.npmjs.org/${name}/-/${name}-${pin.version}.tgz`);
     assert.match(pin.sha512, /^[a-f0-9]{128}$/);
@@ -64,13 +64,79 @@ export async function patchNpmBundles(root, pins) {
       if (pinFromVersions(pin).includes(pkg.version)) outdated.push(directory);
       else assert.equal(pkg.version, pin.version, `unreviewed bundled ${name} version`);
     }
-    await replaceVerifiedDependency(name, pin, outdated);
+    await replaceVerifiedDependency(name, pin, outdated, () => {}, directory => {
+      if (name === 'tar') prepareNpmTar(directory, pin.version);
+    });
     // Selector parsing needs the original sibling dependencies from npm.
     for (const directory of directories) {
       if (name === 'ip-address') verifyIpAddress(directory);
       else if (name === 'postcss-selector-parser') verifySelectorParser(directory);
+      else if (name === 'tar') {
+        prepareNpmTar(directory, pin.version);
+        verifyNpmTar(directory);
+      }
     }
   }
+}
+
+export function prepareNpmTar(directory, version) {
+  assert.equal(fs.realpathSync(directory), directory, 'unexpected npm tar dependency path');
+  assert.equal(version, '8.0.5', 'unreviewed npm tar compatibility target');
+  const file = path.join(directory, 'package.json');
+  assert.equal(fs.realpathSync(file), file, 'unexpected npm tar manifest path');
+  const original = fs.readFileSync(file, 'utf8');
+  const pkg = JSON.parse(original);
+  assert.equal(pkg.name, 'tar');
+  assert.equal(pkg.version, version);
+  const entry = './npm-tar-compat.cjs';
+  assert.ok(['./dist/commonjs/server/index.min.js', entry].includes(pkg.main));
+  for (const [condition, format] of [['require', 'commonjs'], ['import', 'esm']]) {
+    const exports = pkg.exports['.'][condition];
+    assert.ok([`./dist/${format}/server/index.min.js`, entry].includes(exports.default), 'unreviewed npm tar entry');
+    exports.default = entry;
+  }
+  pkg.main = entry;
+  const source = fs.readFileSync(new URL('./npm-tar-compat.cjs', import.meta.url));
+  const destination = path.join(directory, 'npm-tar-compat.cjs');
+  if (fs.existsSync(destination)) {
+    assert.equal(fs.realpathSync(destination), destination, 'unexpected npm tar compatibility path');
+    assert.deepEqual(fs.readFileSync(destination), source, 'unreviewed npm tar compatibility source');
+  } else fs.writeFileSync(destination, source, {flag: 'wx'});
+  pkg['release-factory'] = {source: `tar@${version}`, patches: ['npm-node-stream-compat'],
+    shim_sha256: createHash('sha256').update(source).digest('hex')};
+  const replacement = `${JSON.stringify(pkg, null, 2)}\n`;
+  if (original !== replacement) fs.writeFileSync(file, replacement);
+}
+
+export function verifyNpmTar(directory) {
+  // Verify in the complete npm bundle: the adapter reuses npm's own Minipass.
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import fs from 'node:fs';
+    import os from 'node:os';
+    import path from 'node:path';
+    import {once} from 'node:events';
+    import {createRequire} from 'node:module';
+    const tar = createRequire(import.meta.url)(process.argv[1]);
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'npm-tar-verify-'));
+    try {
+      fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({name: 'archive-fixture', version: '1.0.0'}));
+      fs.writeFileSync(path.join(root, 'data.txt'), 'archive works');
+      const archive = await tar.c({cwd: root, prefix: 'package/', gzip: true}, ['package.json', 'data.txt']).concat();
+      const entries = [];
+      const listing = tar.t({onentry: entry => { entries.push(entry.path); entry.resume(); }});
+      listing.end(archive);
+      assert.deepEqual(entries.sort(), ['package/data.txt', 'package/package.json']);
+      const output = path.join(root, 'output');
+      fs.mkdirSync(output);
+      const extraction = tar.x({cwd: output, strip: 1});
+      const complete = once(extraction, 'end');
+      extraction.end(archive);
+      await complete;
+      assert.equal(fs.readFileSync(path.join(output, 'data.txt'), 'utf8'), 'archive works');
+      console.log('npm tar Node streams, synchronous listing and safe extraction passed');
+    } finally { fs.rmSync(root, {recursive: true}); }
+  `, directory], {timeout: 15000, stdio: 'pipe'});
 }
 
 function pinFromVersions(pin) {
@@ -399,6 +465,109 @@ export function verifyFastXmlParser(directory) {
   `, directory], {timeout: 10000, stdio: 'pipe'});
 }
 
+export function verifyCrossSpawn(directory) {
+  // https://github.com/advisories/GHSA-ghv9-86vm-4v8m
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {createRequire} from 'node:module';
+    const cross = createRequire(import.meta.url)(process.argv[1]);
+    const args = ['literal & argument', '%PATH%', 'quote"back\\\\', 'line\\nbreak'];
+    const command = ['-e', 'process.stdout.write(JSON.stringify(process.argv.slice(1)))', ...args];
+    const sync = cross.sync(process.execPath, command, {encoding: 'utf8', shell: false});
+    assert.equal(sync.status, 0, sync.stderr);
+    assert.deepEqual(JSON.parse(sync.stdout), args);
+    const child = cross(process.execPath, command, {shell: false});
+    let output = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', chunk => { output += chunk; });
+    const status = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', resolve);
+    });
+    assert.equal(status, 0);
+    assert.deepEqual(JSON.parse(output), args);
+    assert.equal(cross.sync(process.argv[1] + '/missing-command', []).error.code, 'ENOENT');
+    console.log('cross-spawn sync/async literal argument and ENOENT compatibility passed');
+  `, directory], {timeout: 10000, stdio: 'pipe'});
+  // Exercise the real Windows command builder without starting cmd.exe.
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {createRequire} from 'node:module';
+    Object.defineProperty(process, 'platform', {value: 'win32'});
+    const cross = createRequire(import.meta.url)(process.argv[1]);
+    for (const command of ['fixture.cmd', 'fixture.cmd. ', '"fixture.cmd"']) {
+      for (const argument of ['safe\\ncommand', 'safe\\rcommand']) {
+        assert.throws(() => cross._parse(command, [argument]), /cannot contain line breaks/);
+      }
+    }
+    for (const command of ['fixture\\n.cmd', 'fixture\\r.cmd']) {
+      assert.throws(() => cross._parse(command, ['safe']), /cannot contain line breaks/);
+    }
+    const parsed = cross._parse('fixture.cmd', ['literal & argument', '%PATH%']);
+    assert.equal(parsed.options.windowsVerbatimArguments, true);
+    assert.ok(parsed.args.includes('/v:off'));
+    assert.ok(parsed.args.at(-1).includes('%%cd:~,%PATH%%cd:~,%'));
+    console.log('cross-spawn command builder rejected line breaks and neutralized variable expansion');
+  `, directory], {timeout: 10000, stdio: 'pipe'});
+}
+
+export function verifyWs(directory) {
+  // https://github.com/websockets/ws/security/advisories/GHSA-37g9-w4hg-h9qr
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {once} from 'node:events';
+    import {createRequire} from 'node:module';
+    const {WebSocket, WebSocketServer} = createRequire(import.meta.url)(process.argv[1]);
+    const server = new WebSocketServer({host: '127.0.0.1', port: 0, perMessageDeflate: false});
+    await once(server, 'listening');
+    const connected = once(server, 'connection');
+    const client = new WebSocket('ws://127.0.0.1:' + server.address().port, {perMessageDeflate: false});
+    client.on('error', () => {});
+    await once(client, 'open');
+    const [peer] = await connected;
+    peer.on('error', () => {});
+    const socket = peer._socket;
+    const originalWrite = socket.write;
+    let held = 0;
+    let processed = 0;
+    let timer;
+    try {
+      peer.on('message', data => peer.send(data));
+      const message = once(client, 'message');
+      client.send('safe 中文 🙂');
+      assert.equal((await message)[0].toString(), 'safe 中文 🙂');
+      const pong = once(client, 'pong');
+      client.ping('heartbeat');
+      assert.equal((await pong)[0].toString(), 'heartbeat');
+      // Withhold callbacks at the transport boundary; 64 tiny real Ping
+      // frames reproduce the unsafe queue without allocating attacker-sized data.
+      client.pause();
+      socket.write = (chunk, encoding, callback) => {
+        if (typeof encoding === 'function') callback = encoding;
+        if (typeof callback === 'function') held++;
+        return false;
+      };
+      const completed = new Promise((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('bounded Pong regression timed out')), 2000);
+        peer.on('ping', () => { if (++processed === 64) resolve(); });
+        peer.once('close', resolve);
+      });
+      for (let i = 0; i < 64; i++) client.ping(Buffer.of(i));
+      await completed;
+      await new Promise(resolve => setImmediate(resolve));
+      assert.ok(held <= 60, 'automatic Pong queue exceeded the default limit');
+      assert.notEqual(peer.readyState, WebSocket.OPEN, 'malicious backpressure kept the connection open');
+      console.log('ws echo/heartbeat and bounded automatic Pong protection passed');
+    } finally {
+      clearTimeout(timer);
+      socket.write = originalWrite;
+      client.terminate();
+      peer.terminate();
+      await new Promise(resolve => server.close(resolve));
+    }
+  `, directory], {timeout: 10000, stdio: 'pipe'});
+}
+
 export function verifyRuntimePackage(name, directory, compatibility, dependencyPins) {
   const pkg = JSON.parse(fs.readFileSync(path.join(directory, 'package.json')));
   assert.equal(pkg.name, name);
@@ -436,6 +605,10 @@ export function verifyRuntimePackage(name, directory, compatibility, dependencyP
     verifyXmlDependency(name, directory);
   } else if (name === 'fast-xml-parser') {
     verifyFastXmlParser(directory);
+  } else if (name === 'cross-spawn') {
+    verifyCrossSpawn(directory);
+  } else if (name === 'ws') {
+    verifyWs(directory);
   } else {
     assert.fail(`unreviewed runtime dependency: ${name}`);
   }
@@ -446,7 +619,7 @@ export async function patchRuntimePackages(root, pins) {
   const store = path.join(root, '.pnpm');
   const evidence = [];
   for (const [name, pin] of Object.entries(pins)) {
-    assert.ok(['qs', 'body-parser', 'dompurify', 'undici', 'zod', 'joi', 'hono', '@hono/node-server', 'ip-address', 'seroval', 'is-unsafe', 'strnum', 'fast-xml-parser'].includes(name), `unreviewed runtime dependency: ${name}`);
+    assert.ok(['qs', 'body-parser', 'dompurify', 'undici', 'zod', 'joi', 'hono', '@hono/node-server', 'ip-address', 'seroval', 'is-unsafe', 'strnum', 'fast-xml-parser', 'cross-spawn', 'ws'].includes(name), `unreviewed runtime dependency: ${name}`);
     assertDependencyPin(name, pin);
     const fromVersions = pinFromVersions(pin);
     const directories = [];
@@ -466,7 +639,7 @@ export async function patchRuntimePackages(root, pins) {
       if (!targets.length) continue;
       await replaceVerifiedDependency(name, pin, targets, directory => {
         // These packages need their existing sibling dependencies in the pnpm store.
-        if (!['body-parser', 'qs', 'joi', '@hono/node-server', 'strnum', 'fast-xml-parser'].includes(name)) verifyRuntimePackage(name, directory, pin.compatibility?.[from]);
+        if (!['body-parser', 'qs', 'joi', '@hono/node-server', 'strnum', 'fast-xml-parser', 'cross-spawn'].includes(name)) verifyRuntimePackage(name, directory, pin.compatibility?.[from]);
       }, directory => {
         if (name === 'zod') prepareZod(directory, pin.compatibility?.[from], pin.version);
       });
