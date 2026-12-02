@@ -3,4 +3,5 @@
 !gemini-skill-browser-builder/configs/components.json
 !gemini-skill-browser-linuxserver-builder/image/**
 !openclaw-builder/image/patch-vendored-deps.mjs
+!openclaw-builder/image/npm-tar-compat.cjs
 !openclaw-builder/configs/components.json

@@ -523,6 +523,7 @@ if target.is_symlink() or (target.exists() and not target.is_dir()):
     raise SystemExit('invalid generated OpenClaw runtime directory')
 target.mkdir(exist_ok=True)
 for name, original in [('components.json', inputs / 'configs/components.json'),
+                       ('npm-tar-compat.cjs', inputs / 'image/npm-tar-compat.cjs'),
                        ('prune-native-typescript.mjs', inputs / 'image/prune-native-typescript.mjs'),
                        ('verify-mcp-auth.mjs', inputs / 'image/verify-mcp-auth.mjs'),
                        ('patch-vendored-deps.mjs', inputs / 'image/patch-vendored-deps.mjs')]:
@@ -533,7 +534,7 @@ for name, original in [('components.json', inputs / 'configs/components.json'),
     with temporary.open('xb') as output:
         output.write(original.read_bytes())
     os.replace(temporary, destination)
-print(f'Prepared generated runtime inputs: {inputs} -> {target} (4 files)')
+print(f'Prepared generated runtime inputs: {inputs} -> {target} (5 files)')
 PY
 
 if cmp -s "${tmp_file}" "${dockerfile}"; then

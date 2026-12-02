@@ -109,18 +109,18 @@ test('repairs the complete real npm 12.2.1 pnpm bundle and preserves its CLI', {
     assert.equal(JSON.parse(packageBytes).version, version);
     const bundled = name => path.join(directory, 'node_modules', name);
     const sourceVersions = {'brace-expansion': '5.0.12', undici: '6.29.0',
-      'ip-address': '10.7.2', 'postcss-selector-parser': '7.1.6'};
+      'ip-address': '10.7.2', 'postcss-selector-parser': '7.1.6', tar: '7.5.22'};
     assert.deepEqual(Object.keys(pins).sort(), Object.keys(sourceVersions).sort());
     for (const [name, version] of Object.entries(sourceVersions)) {
       assert.equal(JSON.parse(fs.readFileSync(path.join(bundled(name), 'package.json'))).version, version);
     }
     await patchNpmBundles(root, pins);
     const licenses = {'brace-expansion': ['LICENSE'], undici: ['LICENSE', 'lib/web/fetch/LICENSE'],
-      'ip-address': ['LICENSE'], 'postcss-selector-parser': ['LICENSE-MIT']};
+      'ip-address': ['LICENSE'], 'postcss-selector-parser': ['LICENSE-MIT'], tar: ['LICENSE.md']};
     for (const [name, pin] of Object.entries(pins)) {
       const repaired = JSON.parse(fs.readFileSync(path.join(bundled(name), 'package.json')));
       assert.equal(repaired.version, pin.version);
-      assert.equal(repaired.license, 'MIT');
+      assert.equal(repaired.license, name === 'tar' ? 'BlueOak-1.0.0' : 'MIT');
       for (const license of licenses[name]) {
         assert.ok(fs.readFileSync(path.join(bundled(name), license), 'utf8').trim(), `missing ${name} ${license}`);
       }
@@ -139,7 +139,7 @@ test('repairs the complete real npm 12.2.1 pnpm bundle and preserves its CLI', {
     assert.equal(result.status, 0, result.stderr || result.stdout);
     assert.match(result.stdout, /without an orphan stream/);
     const unknownVersions = {'brace-expansion': '5.1.1', undici: '6.29.2',
-      'ip-address': '10.7.8', 'postcss-selector-parser': '7.2.2'};
+      'ip-address': '10.7.8', 'postcss-selector-parser': '7.2.2', tar: '8.0.6'};
     for (const [name, version] of Object.entries(unknownVersions)) {
       const packageFile = path.join(bundled(name), 'package.json');
       const repairedPackage = fs.readFileSync(packageFile);
@@ -175,7 +175,7 @@ test('repairs only the two vulnerable dependencies inside bundled npm', async ()
     fs.mkdirSync(npm, {recursive: true});
     fs.writeFileSync(path.join(npm, 'package.json'), '{"name":"npm","version":"11.20.0"}\n');
     const bundled = [];
-    for (const [index, npmVersion] of ['11.20.0', '12.2.0'].entries()) {
+    for (const [index, npmVersion] of ['11.20.0', '12.2.0', '12.2.1', '12.2.2'].entries()) {
       for (const [name, pin] of Object.entries(selected)) {
         const directory = path.join(root, `.pnpm/npm@${npmVersion}/node_modules/npm/node_modules`, name);
         fs.mkdirSync(directory, {recursive: true});
@@ -217,32 +217,58 @@ test('rejects a bundle dependency that escapes its npm root', async () => {
   }
 });
 
-test('repairs the real global npm bundle and preserves its CLI', {timeout: 150000}, async () => {
-  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'openclaw-global-npm-'));
-  try {
-    const components = JSON.parse(fs.readFileSync(new URL('../openclaw-builder/configs/components.json', import.meta.url)));
-    const version = components.build_args.OPENCLAW_NPM_VERSION;
-    fs.writeFileSync(path.join(temporary, 'package.json'), JSON.stringify({private: true, dependencies: {npm: version}}));
-    execFileSync('npm', ['install', '--prefix', temporary, '--ignore-scripts', '--package-lock=false',
-      '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org'], {timeout: 120000, stdio: 'pipe'});
-    const root = path.join(temporary, 'node_modules');
-    const directory = path.join(root, 'npm');
-    const packageFile = path.join(directory, 'package.json');
-    const originalPackage = fs.readFileSync(packageFile);
-    assert.equal(JSON.parse(originalPackage).version, version);
-    await patchNpmBundles(root, pins);
-    for (const [name, pin] of Object.entries(pins)) {
-      assert.equal(JSON.parse(fs.readFileSync(path.join(directory, 'node_modules', name, 'package.json'))).version, pin.version);
+for (const refresh of [false, true]) {
+  test(`repairs the real global npm bundle${refresh ? ' after upstream npm update' : ''} and preserves its CLI`, {timeout: 150000}, async () => {
+    const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'openclaw-global-npm-'));
+    try {
+      const components = JSON.parse(fs.readFileSync(new URL('../openclaw-builder/configs/components.json', import.meta.url)));
+      const version = components.build_args.OPENCLAW_NPM_VERSION;
+      fs.writeFileSync(path.join(temporary, 'package.json'), JSON.stringify({private: true, dependencies: {npm: version}}));
+      execFileSync('npm', ['install', '--prefix', temporary, '--ignore-scripts', '--package-lock=false',
+        '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org'], {timeout: 120000, stdio: 'pipe'});
+      const root = path.join(temporary, 'node_modules');
+      const directory = path.join(root, 'npm');
+      const packageFile = path.join(directory, 'package.json');
+      const originalPackage = fs.readFileSync(packageFile);
+      assert.equal(JSON.parse(originalPackage).version, version);
+      const cliFile = path.join(directory, 'bin/npm-cli.js');
+      if (refresh) {
+        // Replay the upstream Dockerfile: its semver update changes the bundled
+        // dependencies even when OPENCLAW_NPM_VERSION stays pinned.
+        const pkg = JSON.parse(originalPackage);
+        delete pkg.devDependencies;
+        fs.writeFileSync(packageFile, `${JSON.stringify(pkg, null, 2)}\n`);
+        execFileSync(process.execPath, [cliFile, 'update', '--prefix', directory, '--omit=dev',
+          '--ignore-scripts', '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org'],
+          {timeout: 120000, stdio: 'pipe'});
+        fs.writeFileSync(packageFile, originalPackage);
+        // The registry-resolved version observed in the December 1 failed build.
+        assert.equal(JSON.parse(fs.readFileSync(path.join(directory, 'node_modules/brace-expansion/package.json'))).version, '5.1.2');
+      }
+      const braceFile = path.join(directory, 'node_modules/brace-expansion/package.json');
+      const refreshedBrace = refresh ? fs.readFileSync(braceFile) : null;
+      await patchNpmBundles(root, pins);
+      for (const [name, pin] of Object.entries(pins)) {
+        assert.equal(JSON.parse(fs.readFileSync(path.join(directory, 'node_modules', name, 'package.json'))).version, pin.version);
+      }
+      if (refresh) assert.deepEqual(fs.readFileSync(braceFile), refreshedBrace);
+      assert.deepEqual(fs.readFileSync(packageFile), originalPackage);
+      const cli = execFileSync(process.execPath, [cliFile, '--version'],
+        {encoding: 'utf8', timeout: 15000});
+      assert.equal(cli.trim(), version);
+      execFileSync(process.execPath, ['--input-type=module', '-e', `
+        import assert from 'node:assert/strict';
+        import {createRequire} from 'node:module';
+        const {minimatch} = createRequire(process.argv[1])('minimatch');
+        assert.equal(minimatch('file02.txt', 'file{01..03}.txt'), true);
+        assert.equal(minimatch('file04.txt', 'file{01..03}.txt'), false);
+      `, packageFile], {timeout: 10000, stdio: 'pipe'});
+      await patchNpmBundles(root, pins);
+    } finally {
+      fs.rmSync(temporary, {recursive: true});
     }
-    assert.deepEqual(fs.readFileSync(packageFile), originalPackage);
-    const cli = execFileSync(process.execPath, [path.join(directory, 'bin/npm-cli.js'), '--version'],
-      {encoding: 'utf8', timeout: 15000});
-    assert.equal(cli.trim(), version);
-    await patchNpmBundles(root, pins);
-  } finally {
-    fs.rmSync(temporary, {recursive: true});
-  }
-});
+  });
+}
 
 test('rejects a global npm bundle that escapes its supplied root', async () => {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'openclaw-global-npm-escape-'));

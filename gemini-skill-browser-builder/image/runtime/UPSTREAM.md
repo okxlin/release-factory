@@ -36,6 +36,12 @@ Its existing dependencies are updated here without adding another runtime librar
   https://registry.npmjs.org/@modelcontextprotocol/sdk/1.32.2
   https://registry.npmjs.org/hono/4.13.18
   https://registry.npmjs.org/@hono/node-server/2.1.8
+- The 2026-12-02 security refresh resolves MCP SDK's cross-spawn dependency to
+  7.1.2 within its existing `^7.0.5` range. It fixes Windows batch-file command
+  injection and keeps the Node >= 8 requirement and MIT license. Linux spawn
+  calls retain their API; Windows batch-file arguments now reject line breaks.
+  https://github.com/advisories/GHSA-ghv9-86vm-4v8m
+  https://github.com/moxystudio/node-cross-spawn/releases/tag/v7.1.2
 - Node 24 LTS is selected because Node 20 ended maintenance on 2026-04-30.
   https://github.com/nodejs/Release/blob/main/schedule.json
 
