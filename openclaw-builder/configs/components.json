@@ -71,16 +71,16 @@
       "sha512": "21f93529c2ebc5a1add6871c41a81034534d3aa46dd4b16e7a11271c7cc1f19e9c460231454d5305a888b14882740fa0cb93cbed8d485f7d4334a9119b1b578d"
     },
     "dompurify": {
-      "from": ["3.4.16", "3.4.17", "3.4.18"],
-      "version": "3.5.0",
-      "url": "https://registry.npmjs.org/dompurify/-/dompurify-3.5.0.tgz",
-      "sha512": "2d80b466413c3f5578d89b11613c0c7667bfd844fc4a939ce4003678e1633ff21a76f45dd9fc224f84d5cf9be47f2d17531d76692d946919139df54f34ebfdbf"
+      "from": ["3.4.16", "3.4.17", "3.4.18", "3.5.0"],
+      "version": "3.5.1",
+      "url": "https://registry.npmjs.org/dompurify/-/dompurify-3.5.1.tgz",
+      "sha512": "f5f45333440985a483cd1db2e189b9f405b7277c2f348b10ac54260e2942b04c4403f0da92cdade545e1ef9b44dfc3c1eeff12dbfdfe24fd544fcf59a3d62f12"
     },
     "undici": {
-      "from": ["8.11.2", "8.12.2", "8.12.3", "8.12.4"],
-      "version": "8.14.0",
-      "url": "https://registry.npmjs.org/undici/-/undici-8.14.0.tgz",
-      "sha512": "32a33ac2a391628d236f558553014a653156173e9578130f8fda29e47abe46f96b423212402c8b11fc79fbf8aa38b582fcb2f51e5889e6dd0d3f50606295de55"
+      "from": ["8.11.2", "8.12.2", "8.12.3", "8.12.4", "8.14.0"],
+      "version": "8.14.1",
+      "url": "https://registry.npmjs.org/undici/-/undici-8.14.1.tgz",
+      "sha512": "999f1e65e911c350aff78c408a0997370649aaf2f3f154ade30eb54d891feb5b70aa34cca20f35f2f3733886e79ee51ec9613956b2901c6dfad3b595c111c419"
     },
     "joi": {
       "from": ["18.2.9"],
@@ -96,10 +96,10 @@
       "compatibility": {"3.25.76": "v3"}
     },
     "hono": {
-      "from": ["4.13.12", "4.13.13", "4.13.16"],
-      "version": "4.13.23",
-      "url": "https://registry.npmjs.org/hono/-/hono-4.13.23.tgz",
-      "sha512": "392f74763edd72c7ed10458239e7fc8d16e71c4e656eb3aad21351aa34b23ec3a768666fbdfa1fd4a4b4e6140d6f89143827c3ab5986dcf987a17dfb0cc9c742"
+      "from": ["4.13.12", "4.13.13", "4.13.16", "4.13.23"],
+      "version": "4.13.24",
+      "url": "https://registry.npmjs.org/hono/-/hono-4.13.24.tgz",
+      "sha512": "a7df351895c899776d4e81418b63fd4a2a2951e0c3a86885623fc9dbd1746cdc3d4228934bfa7253933003656124239d834043f6b09a995af1552bf6dcfc4f7a"
     },
     "@hono/node-server": {
       "from": ["2.1.3", "2.1.5", "2.1.6"],
@@ -114,10 +114,10 @@
       "sha512": "1ded79ac0b388e2a79004033ed733d2fe4ba63c2c13080e3e987b06d8b897e60e73822966fedd32ce1a71c50530085bbc299b9a21b59f97ca8e4f11a1be3b6bd"
     },
     "seroval": {
-      "from": ["1.6.8", "1.6.11", "1.7.0"],
-      "version": "1.8.2",
-      "url": "https://registry.npmjs.org/seroval/-/seroval-1.8.2.tgz",
-      "sha512": "ce63318bff4c74b2b530a6b32e620fe91937f51b8ad17c9d77e40778e627b52dfba2525e4e3077fa7c158f871efd95a264979185c3b986d7f1b74994cd006c71"
+      "from": ["1.6.8", "1.6.11", "1.7.0", "1.8.2"],
+      "version": "1.9.0",
+      "url": "https://registry.npmjs.org/seroval/-/seroval-1.9.0.tgz",
+      "sha512": "8bf002f04cc8dcbcc3c00b054996a0357be25b368ebb75979bdb3be34db4f5c0b540c5112e07eed05083873818d8ce88131b8c823049243bddf48c4b2f905288"
     },
     "is-unsafe": {
       "from": ["2.0.2"],
@@ -144,17 +144,17 @@
       "sha512": "f013cadabfac2960bcb038a74702f0ac532ada55d3041c33618101f4b882ce77ccbab3a2e053af41f96add738b186f873dd3125697be93fb3debe02d0c43a03e"
     },
     "ws": {
-      "from": ["8.22.0"],
-      "version": "8.23.0",
-      "url": "https://registry.npmjs.org/ws/-/ws-8.23.0.tgz",
-      "sha512": "c029265fc40c3ab2a380ef075b65b20db4d219eaa4a1cc600f34bd891efdac401ec6dcbaff6ab38a5c77020f13a9ff72928a778ab2ca95ed0cb559f9aa3567a1"
+      "from": ["8.22.0", "8.23.0"],
+      "version": "8.23.1",
+      "url": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz",
+      "sha512": "d6bcd60d237434e8b7b69c201ec404c63591a0a506b630a427681945a691b738582dba0ccad388f698fd3d4ef20a0637edabaa75de0ec8ba1f6436e47ae6663c"
     }
   },
   "source_map_js": {
-    "from": ["1.2.1", "1.2.2"],
-    "version": "1.2.4",
-    "url": "https://registry.npmjs.org/source-map-js/-/source-map-js-1.2.4.tgz",
-    "sha512": "27b66332f1ddf4ed5f713ff9574f5059a69297605b5b1dc5e8ed3cb2975ef3635a99ff540741b145520f88d6d5b1d2a4a22cc7892a53a1da37be9d9b032f7530"
+    "from": ["1.2.1", "1.2.2", "1.2.4"],
+    "version": "1.3.0",
+    "url": "https://registry.npmjs.org/source-map-js/-/source-map-js-1.3.0.tgz",
+    "sha512": "a5d5157c859c2b490280af37d626ea9190dc2fb23dce58e33aed134059c0f9f890eb2d4262a601ed19133871cee39146320e4ffccbe4ffee13a10ee001800be5"
   },
   "markdown_packages": {
     "argparse": {
