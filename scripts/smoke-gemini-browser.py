@@ -101,11 +101,19 @@ def main(image, variant):
             else:
                 raise RuntimeError("desktop/daemon did not become ready")
             if variant == "linuxserver":
-                nginx = docker("exec", name, "nginx", "-T")
-                # Selkies 2 moved file downloads behind the /api proxy.
-                # https://github.com/linuxserver/docker-baseimage-selkies/commit/c28cd610744dae7c278f2a49ca28748dbf387c1a
-                config = nginx.stdout + nginx.stderr
-                files_path = "/api/files/" if re.search(r"\blocation\s+/api\s*\{", config) else "/files/"
+                has_nginx = docker("exec", name, "sh", "-c", "command -v nginx", check=False)
+                if has_nginx.returncode == 0:
+                    nginx = docker("exec", name, "nginx", "-T")
+                    # Selkies 2 moved file downloads behind the /api proxy.
+                    # https://github.com/linuxserver/docker-baseimage-selkies/commit/c28cd610744dae7c278f2a49ca28748dbf387c1a
+                    config = nginx.stdout + nginx.stderr
+                    files_path = "/api/files/" if re.search(r"\blocation\s+/api\s*\{", config) else "/files/"
+                else:
+                    # Selkies 2.3 replaces Nginx with its native HTTPS and file server.
+                    # https://github.com/selkies-project/selkies/blob/17d85ae9b882af28f238d512124eae129dd1697a/crates/selkies/src/files/mod.rs
+                    native = docker("exec", name, "selkies", "--version")
+                    assert re.match(r"^selkies 2\.3\.0 \(", native.stdout), "Unreviewed Selkies desktop provider"
+                    files_path = "/api/files/"
                 files_url = "https://127.0.0.1:3001" + files_path
                 docker("exec", name, "sh", "-c", "printf '%s' 'release-factory files smoke' > /config/Desktop/rf-smoke.txt")
                 # Nginx can serve the desktop before the Selkies API is ready.
@@ -115,6 +123,11 @@ def main(image, variant):
                 assert "rf-smoke.txt" in files.stdout, "file browser did not list the test file"
                 downloaded = docker(*curl, files_url + "rf-smoke.txt")
                 assert downloaded.stdout == "release-factory files smoke", "file download content mismatch"
+                for url in ("https://127.0.0.1:3001/", files_url, files_url + "rf-smoke.txt"):
+                    for credentials in ((), ("-u", "smoke:ci-wrong-password")):
+                        denied = docker("exec", name, "curl", "-ksS", "--max-time", "5",
+                                        "-o", "/dev/null", "-w", "%{http_code}", *credentials, url)
+                        assert denied.stdout == "401", "unauthenticated or wrong-password desktop/files request was accepted"
             result = docker("exec", "-w", "/opt/gemini-skill", "-e", "SMOKE_PHASE=" + phase,
                             name, "node", "--input-type=module", "-e", PROBE)
             print(result.stdout, end="", flush=True)

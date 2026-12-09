@@ -91,8 +91,19 @@ HTTP/2, and alias handling fixes shipped after 1.30.4. Debian's older ABI-specif
 fancyindex module cannot be reused with it. The build compiles fancyindex 0.6.0
 from its immutable source against the same Nginx release using `--with-compat`.
 Both source archives are checksum-verified, and both BSD-2-Clause license texts
-are retained under `/usr/share/doc/nginx-fancyindex`. Desktop and `/files/`
-checks exercise the resulting Nginx configuration before publication.
+are retained under `/usr/share/doc/nginx-fancyindex` when this fallback is used.
+Older bases keep their Nginx configuration and file routes.
+
+LinuxServer Chrome `159.0.8154.58-1-ls144` uses Selkies 2.3.0's native HTTPS
+server instead of Nginx. A missing Nginx package is accepted only with the
+reviewed native binary path, version and service entry point. Native file
+listing and downloads use `/api/files/`. Smoke checks require the test file's
+listing and exact content, and reject both missing and wrong credentials at
+the desktop and file endpoints before publication.
+
+- <https://github.com/linuxserver/docker-baseimage-selkies/blob/8635003612f8d24fab6f627b684e96cd3a9880aa/Dockerfile>
+- <https://github.com/selkies-project/selkies/blob/17d85ae9b882af28f238d512124eae129dd1697a/crates/selkies/src/files/mod.rs>
+- <https://github.com/selkies-project/selkies/blob/17d85ae9b882af28f238d512124eae129dd1697a/crates/selkies/src/http/auth.rs>
 
 - <https://nginx.org/en/security_advisories.html>
 - <https://nginx.org/en/docs/configure.html>

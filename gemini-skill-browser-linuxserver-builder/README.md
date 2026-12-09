@@ -19,7 +19,7 @@
 - 发布 tag 为 `<底座 tag>-linuxserver`；周更新维护 `latest-linuxserver`，手动构建可选择是否更新该别名
 - 与 Kasm 共用 `gemini-skill-browser-builder/configs/components.json` 及受控 npm 锁文件；Node 24、底座 digest 和应用提交在构建前固定
 - daemon 等待桌面 Chrome 的 CDP 端口就绪，避免同时启动两个浏览器争用 profile
-- Debian Nginx 尚未提供当前漏洞修复时，使用校验和固定的 nginx.org 包，并构建匹配版本的 fancyindex 模块；保留桌面文件浏览功能
+- Selkies 2.3.0 底座使用原生 HTTPS 和文件 API；旧底座的 Debian Nginx 缺少当前漏洞修复时，使用校验和固定的 nginx.org 包及匹配的 fancyindex 模块。两种服务均验证文件浏览、下载内容和登录拒绝
 
 本地构建参照 [Kasm 说明](../gemini-skill-browser-builder/README.md)，将解析器的 `--variant`、
 Dockerfile 路径和 smoke 变体改为 `linuxserver`。构建上下文仍为仓库根目录。
