@@ -264,6 +264,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY scripts/patch-dsh-directory-picker.mjs /tmp/patch-dsh-directory-picker.mjs
 COPY scripts/patch-dsh-authenticated-settings.mjs /tmp/patch-dsh-authenticated-settings.mjs
 COPY scripts/patch-dsh-cli-runtime-dependency.mjs /tmp/patch-dsh-cli-runtime-dependency.mjs
+COPY scripts/patch-dsh-upstream-skills.mjs /tmp/patch-dsh-upstream-skills.mjs
+COPY scripts/test-dsh-upstream-skills.mjs /tmp/test-dsh-upstream-skills.mjs
 COPY scripts/patch-dsh-runtime-package.mjs /tmp/patch-dsh-runtime-package.mjs
 COPY scripts/install-dsh-runtime.mjs /tmp/install-dsh-runtime.mjs
 
@@ -281,7 +283,10 @@ RUN corepack enable \
         && cd /tmp/dsh-source \
         && CI=true pnpm install --frozen-lockfile \
         && node /tmp/patch-dsh-cli-runtime-dependency.mjs apps/cli/package.json \
+        && node /tmp/patch-dsh-upstream-skills.mjs packages/connector/upstream-skills \
         && CI=true pnpm install --lockfile-only --ignore-scripts \
+        && CI=true pnpm install --frozen-lockfile --ignore-scripts \
+        && node /tmp/test-dsh-upstream-skills.mjs packages/connector/upstream-skills \
         && DSH_CLIENT_COMMIT_HASH="${DSH_SOURCE_COMMIT}" CI=true pnpm run build:official \
         && mkdir -p /tmp/dsh-pack/dsh /tmp/dsh-pack/vendor \
         && npm_execpath="$(command -v pnpm)" DSH_CLIENT_COMMIT_HASH="${DSH_SOURCE_COMMIT}" CI=true pnpm exec tsx scripts/release/pack.ts --family dsh --out /tmp/dsh-pack/dsh \
