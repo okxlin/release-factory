@@ -112,6 +112,16 @@ if (root?.dependencies?.["@getpaseo/cli"] !== "0.3.1") {
 if (lock.packages?.["node_modules/@getpaseo/cli"]?.version !== "0.3.1") {
   throw new Error("package-lock does not resolve @getpaseo/cli 0.3.1");
 }
+for (const [name, version] of [["cross-spawn", "7.1.2"], ["ws", "8.23.1"]]) {
+  if (packageJson.overrides?.[name] !== version) {
+    throw new Error(`package.json must pin the ${name} security override to ${version}`);
+  }
+  const entries = Object.entries(lock.packages ?? {}).filter(([path]) =>
+    path === `node_modules/${name}` || path.endsWith(`/node_modules/${name}`));
+  if (!entries.length || entries.some(([, entry]) => entry.version !== version)) {
+    throw new Error(`package-lock must resolve every ${name} dependency to ${version}`);
+  }
+}
 if (packageJson.overrides?.["fast-uri"] !== "3.1.9") {
   throw new Error("package.json must pin the fast-uri security override to 3.1.9");
 }

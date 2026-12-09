@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 const targets = [
   {relative: 'node_modules/body-parser', name: 'body-parser', from: '2.3.0', version: '2.4.0'},
   {relative: 'node_modules/follow-redirects', name: 'follow-redirects', from: ['1.16.0', '1.16.2'], version: '1.16.3'},
+  {relative: 'lib/vscode/node_modules/ws', name: 'ws', from: '8.21.0', version: '8.23.1'},
   {relative: 'lib/vscode/node_modules/zod', name: 'zod', from: '4.4.3', version: '4.6.7', api: 'v4'},
-  {relative: 'lib/vscode/node_modules/@github/copilot-sdk/node_modules/zod', name: 'zod', from: '4.3.6', version: '4.6.7', api: 'v4'},
   {relative: 'lib/vscode/node_modules/@vscode/sandbox-runtime/node_modules/zod', name: 'zod', from: '3.25.76', version: '4.6.7', api: 'v3'},
 ];
 
@@ -19,6 +19,20 @@ function packageAt(directory, name) {
   const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.equal(pkg.name, name);
   return pkg;
+}
+
+function codeServerTargets(root) {
+  const legacy = 'lib/vscode/node_modules/@github/copilot-sdk';
+  const microsoft = 'lib/vscode/node_modules/@microsoft/copilot-sdk';
+  const present = [legacy, microsoft].filter(relative =>
+    fs.lstatSync(path.join(root, relative), {throwIfNoEntry: false}));
+  assert.equal(present.length, 1, 'unreviewed Copilot SDK layout');
+  if (present[0] === microsoft) {
+    assert.equal(packageAt(path.join(root, microsoft), '@microsoft/copilot-sdk').version,
+      '2.0.3', 'unreviewed Microsoft Copilot SDK version');
+  }
+  return [...targets, {relative: present[0] + '/node_modules/zod', name: 'zod',
+    from: present[0] === legacy ? '4.3.6' : '4.6.7', version: '4.6.7', api: 'v4'}];
 }
 
 function editorConfigAt(extensions, requested) {
@@ -59,7 +73,7 @@ export function verifyEditorConfigDeps(directory) {
     const minimatchRequire = createRequire(path.join(minimatchDirectory, 'package.json'));
     const braceDirectory = path.join(consumerDirectory, 'node_modules/brace-expansion');
     assert.ok(minimatchRequire.resolve('brace-expansion').startsWith(braceDirectory + path.sep));
-    assert.equal(JSON.parse(fs.readFileSync(path.join(braceDirectory, 'package.json'))).version, '5.0.13');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(braceDirectory, 'package.json'))).version, '5.1.4');
     const braceRequire = createRequire(path.join(braceDirectory, 'package.json'));
     const balancedDirectory = path.join(braceDirectory, 'node_modules/balanced-match');
     assert.ok(braceRequire.resolve('balanced-match').startsWith(balancedDirectory + path.sep));
@@ -175,8 +189,74 @@ export function verifyZod(directory, api) {
   `, directory, api], {timeout: 15000, stdio: 'pipe'});
 }
 
+export function verifyCodeServerWs(root) {
+  // VS Code's agentHostMain.js resolves this local package, including automatic Pong replies.
+  // https://github.com/websockets/ws/security/advisories/GHSA-37g9-w4hg-h9qr
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {once} from 'node:events';
+    import {createRequire} from 'node:module';
+    import path from 'node:path';
+    import {pathToFileURL} from 'node:url';
+    const root = process.argv[1];
+    const require = createRequire(path.join(root, 'lib/vscode/out/vs/platform/agentHost/node/agentHostMain.js'));
+    const directory = path.join(root, 'lib/vscode/node_modules/ws');
+    assert.ok(require.resolve('ws').startsWith(directory + path.sep));
+    const {WebSocket, WebSocketServer} = require('ws');
+    const esm = await import(pathToFileURL(path.join(directory, 'wrapper.mjs')));
+    assert.equal(esm.WebSocket, WebSocket);
+    assert.equal(esm.WebSocketServer, WebSocketServer);
+    const server = new WebSocketServer({host: '127.0.0.1', port: 0, perMessageDeflate: false});
+    await once(server, 'listening');
+    const connected = once(server, 'connection');
+    const client = new WebSocket('ws://127.0.0.1:' + server.address().port, {perMessageDeflate: false});
+    client.on('error', () => {});
+    await once(client, 'open');
+    const [peer] = await connected;
+    peer.on('error', () => {});
+    const socket = peer._socket;
+    const originalWrite = socket.write;
+    let held = 0;
+    let processed = 0;
+    let timer;
+    try {
+      peer.on('message', data => peer.send(data));
+      const message = once(client, 'message');
+      client.send('safe 中文 🙂');
+      assert.equal((await message)[0].toString(), 'safe 中文 🙂');
+      const pong = once(client, 'pong');
+      client.ping('heartbeat');
+      assert.equal((await pong)[0].toString(), 'heartbeat');
+      // Withhold transport callbacks while sending 64 real Ping frames.
+      client.pause();
+      socket.write = (chunk, encoding, callback) => {
+        if (typeof encoding === 'function') callback = encoding;
+        if (typeof callback === 'function') held++;
+        return false;
+      };
+      const completed = new Promise((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('bounded Pong regression timed out')), 2000);
+        peer.on('ping', () => { if (++processed === 64) resolve(); });
+        peer.once('close', resolve);
+      });
+      for (let i = 0; i < 64; i++) client.ping(Buffer.of(i));
+      await completed;
+      await new Promise(resolve => setImmediate(resolve));
+      assert.ok(held <= 60, 'automatic Pong queue exceeded the default limit');
+      assert.notEqual(peer.readyState, WebSocket.OPEN, 'malicious backpressure kept the connection open');
+    } finally {
+      clearTimeout(timer);
+      socket.write = originalWrite;
+      client.terminate();
+      peer.terminate();
+      await new Promise(resolve => server.close(resolve));
+    }
+  `, root], {timeout: 10000, stdio: 'pipe'});
+  console.log('Verified VS Code WebSocket resolution, CJS/ESM, echo, heartbeat and bounded automatic Pong protection');
+}
+
 export function verifyCodeServerDeps(root, editorConfig) {
-  for (const target of targets) {
+  for (const target of codeServerTargets(root)) {
     const directory = path.join(root, target.relative);
     assert.equal(packageAt(directory, target.name).version, target.version);
     if (target.api) verifyZod(directory, target.api);
@@ -246,6 +326,7 @@ export function verifyCodeServerDeps(root, editorConfig) {
       filesystem: {...config.filesystem, allowWrite: ['']}}).success, false);
     assert.deepEqual(sandbox.IgnoreViolationsConfigSchema.parse({'git status': ['/workspace']}), {'git status': ['/workspace']});
   `, root], {timeout: 15000, stdio: 'pipe'});
+  verifyCodeServerWs(root);
   if (editorConfig) verifyEditorConfigDeps(editorConfig);
   console.log('Verified code-server Express, redirects, Zod CJS/ESM and Sandbox Runtime schemas');
 }
@@ -264,11 +345,11 @@ export function patchCodeServerDeps(root, staging, extensions, requested) {
       'security staging root must be separate from extensions');
     editorConfig = editorConfigAt(extensions, requested);
   }
-  const selected = [...targets];
+  const selected = codeServerTargets(root);
   if (editorConfig) selected.push({
     relative: 'extensions/editorconfig.editorconfig-0.18.2-universal/node_modules/editorconfig/node_modules/brace-expansion',
     directory: path.join(editorConfig, 'node_modules/editorconfig/node_modules/brace-expansion'),
-    name: 'brace-expansion', from: '5.0.5', version: '5.0.13',
+    name: 'brace-expansion', from: '5.0.5', version: '5.1.4',
   });
   // Validate all targets and sources before constructing or replacing any tree.
   const plans = selected.map(target => {

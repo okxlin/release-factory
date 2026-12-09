@@ -1,16 +1,17 @@
 {
   "name": "release-factory-opencode-runtime",
-  "version": "1.19.5",
+  "version": "1.19.6",
   "private": true,
   "config": {
-    "dcpPackage": "@tarquinen/opencode-dcp@3.2.0",
+    "dcpPackage": "@tarquinen/opencode-dcp@3.2.2",
     "dcpSerovalVersion": "1.6.11",
     "dcpTomlVersion": "5.0.1",
     "dcpZodVersion": "4.6.7",
-    "dcpBabelVersion": "7.29.13"
+    "dcpBabelVersion": "7.29.13",
+    "dcpCrossSpawnVersion": "7.1.2"
   },
   "optionalDependencies": {
-    "opencode-linux-x64-baseline": "1.19.5",
-    "opencode-linux-arm64": "1.19.5"
+    "opencode-linux-x64-baseline": "1.19.6",
+    "opencode-linux-arm64": "1.19.6"
   }
 }

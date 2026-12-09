@@ -58,10 +58,17 @@ test('repairs real old npm undici copies and rejects unsafe replacement inputs',
     });
     const run = directory => spawnSync(process.execPath,
       ['--input-type=module', '-e', undiciRegression, directory], {encoding: 'utf8', timeout: 15000});
-    for (const {directory} of directories) {
+    for (const {directory, version} of directories) {
       const result = run(directory);
-      assert.equal(result.status, 1, result.stderr);
-      assert.match(result.stderr, /Unhandled 'error' event|UND_ERR_RES_CONTENT_LENGTH_MISMATCH|ResponseContentLengthMismatchError/);
+      // The previous reviewed target already fixes the orphan-stream bug;
+      // keep its safe behavior covered while upgrading to the new target.
+      if (version === '6.29.1') {
+        assert.equal(result.status, 0, result.stderr || result.stdout);
+        assert.match(result.stdout, /without an orphan stream/);
+      } else {
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stderr, /Unhandled 'error' event|UND_ERR_RES_CONTENT_LENGTH_MISMATCH|ResponseContentLengthMismatchError/);
+      }
     }
     await assert.rejects(patchNpmBundles(root, {undici: {...pin, sha512: '0'.repeat(128)}}), {code: 'ERR_ASSERTION'});
     for (const {directory, version} of directories) {
@@ -138,7 +145,7 @@ test('repairs the complete real npm 12.2.1 pnpm bundle and preserves its CLI', {
     assert.equal(result.error, undefined, result.error?.message);
     assert.equal(result.status, 0, result.stderr || result.stdout);
     assert.match(result.stdout, /without an orphan stream/);
-    const unknownVersions = {'brace-expansion': '5.1.1', undici: '6.29.2',
+    const unknownVersions = {'brace-expansion': '5.1.1', undici: '6.29.3',
       'ip-address': '10.7.8', 'postcss-selector-parser': '7.2.2', tar: '8.0.6'};
     for (const [name, version] of Object.entries(unknownVersions)) {
       const packageFile = path.join(bundled(name), 'package.json');
@@ -242,8 +249,10 @@ for (const refresh of [false, true]) {
           '--ignore-scripts', '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org'],
           {timeout: 120000, stdio: 'pipe'});
         fs.writeFileSync(packageFile, originalPackage);
-        // The registry-resolved version observed in the December 1 failed build.
-        assert.equal(JSON.parse(fs.readFileSync(path.join(directory, 'node_modules/brace-expansion/package.json'))).version, '5.1.2');
+        // Keep live registry drift tied to the exact reviewed target. Unknown
+        // versions still fail here and in patchNpmBundles until reviewed.
+        assert.equal(JSON.parse(fs.readFileSync(path.join(directory, 'node_modules/brace-expansion/package.json'))).version,
+          pins['brace-expansion'].version);
       }
       const braceFile = path.join(directory, 'node_modules/brace-expansion/package.json');
       const refreshedBrace = refresh ? fs.readFileSync(braceFile) : null;

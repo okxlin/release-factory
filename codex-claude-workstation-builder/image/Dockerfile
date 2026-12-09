@@ -1,6 +1,6 @@
 # codex-claude-workstation Dockerfile v2
 # Ubuntu 24.04 base, linux/amd64 and linux/arm64
-ARG GO_TOOLS_IMAGE=docker.io/library/golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34
+ARG GO_TOOLS_IMAGE=docker.io/library/golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
 FROM ${GO_TOOLS_IMAGE} AS workstation-go-tools
 ARG ACTIONLINT_VERSION=1.7.12
 ARG ACTIONLINT_SOURCE_SHA256=454800bd4f854592bcfe79b161f71d56e35940eb7016e48a26dd356adc9d400a
@@ -22,14 +22,14 @@ ARG TARGETARCH
 ARG DEBIAN_FRONTEND=noninteractive
 ARG NODE_MAJOR=24
 ARG NPM_VERSION=12.2.3
-ARG GO_VERSION=1.27.4
-ARG GO_SHA256_AMD64=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
-ARG GO_SHA256_ARM64=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
+ARG GO_VERSION=1.27.5
+ARG GO_SHA256_AMD64=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+ARG GO_SHA256_ARM64=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb
 ARG RUST_VERSION=stable
 ARG BUN_VERSION=latest
 ARG DENO_VERSION=latest
 ARG ACTIONLINT_VERSION=1.7.12
-ARG CODE_SERVER_TAR_VERSION=7.5.22
+ARG CODE_SERVER_TAR_VERSION=8.1.5
 # CI overrides these proxy inputs from the upstream resolver; defaults keep
 # standalone local builds reproducible when no build arguments are supplied.
 ARG MIHOMO_VERSION=1.19.34
@@ -41,8 +41,8 @@ ARG SING_BOX_SOURCE_SHA256=744380370e6bbe40337439218e5d497c5311b83fde881cd23eaa0
 ARG XRAY_VERSION=26.11.9
 ARG XRAY_SOURCE_REF=676eaf66f8f05d4d558ee7a74b4736623d3feeb9
 ARG XRAY_SOURCE_SHA256=adccbbb35f9efccae0884bfd46b9d439daee60aa543efa19e775799c74589bab
-ARG PROXY_X_CRYPTO_VERSION=0.59.0
-ARG PROXY_X_NET_VERSION=0.63.0
+ARG PROXY_X_CRYPTO_VERSION=0.60.0
+ARG PROXY_X_NET_VERSION=0.64.0
 ARG PROXY_X_TEXT_VERSION=0.44.0
 ARG PROXY_X_MOD_VERSION=0.43.0
 ARG PROXY_GRPC_VERSION=1.85.0
@@ -51,6 +51,9 @@ ARG SING_BOX_GO_JOSE_VERSION=4.1.9
 # DHCP has no stable tags; pin the reviewed fix separately from the resolver.
 # https://github.com/advisories/GHSA-jp3c-6v3g-mpxv
 ARG PROXY_DHCP_VERSION=0.0.0-20260719225207-c76316d4aa82
+# Pin the reviewed DTLS security release before resolving either proxy graph.
+# https://github.com/pion/dtls/releases/tag/v3.1.14
+ARG PROXY_DTLS_VERSION=3.1.14
 ARG PNPM_VERSION=latest
 ARG YARN_VERSION=stable
 ARG RUFF_VERSION=latest
@@ -303,6 +306,7 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
     && sing_box_ldflags="$(cat /tmp/proxy-build/sing-box/release/LDFLAGS)" \
     && (cd /tmp/proxy-build/sing-box \
         && go mod edit \
+            -require="github.com/pion/dtls/v3@v${PROXY_DTLS_VERSION}" \
             -require="github.com/go-jose/go-jose/v4@v${SING_BOX_GO_JOSE_VERSION}" \
             -require="github.com/insomniacslk/dhcp@v${PROXY_DHCP_VERSION}" \
             -require="golang.org/x/crypto@v${PROXY_X_CRYPTO_VERSION}" \
@@ -316,6 +320,7 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
             -o /tmp/proxy-build/sing-box-bin ./cmd/sing-box) \
     && (cd /tmp/proxy-build/xray \
         && go mod edit \
+            -require="github.com/pion/dtls/v3@v${PROXY_DTLS_VERSION}" \
             -require="golang.org/x/crypto@v${PROXY_X_CRYPTO_VERSION}" \
             -require="golang.org/x/net@v${PROXY_X_NET_VERSION}" \
             -require="golang.org/x/text@v${PROXY_X_TEXT_VERSION}" \
@@ -329,6 +334,10 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
     && install -Dm 0644 /tmp/proxy-build/sing-box/LICENSE /usr/share/doc/sing-box/LICENSE \
     && install -Dm 0644 "${GOMODCACHE}/github.com/insomniacslk/dhcp@v${PROXY_DHCP_VERSION}/LICENSE" /usr/share/doc/release-factory-go-tools/dhcp.LICENSE \
     && test -s /usr/share/doc/release-factory-go-tools/dhcp.LICENSE \
+    && install -Dm 0644 "${GOMODCACHE}/github.com/pion/dtls/v3@v${PROXY_DTLS_VERSION}/LICENSE" /usr/share/doc/release-factory-go-tools/dtls.LICENSE \
+    && test -s /usr/share/doc/release-factory-go-tools/dtls.LICENSE \
+    && install -Dm 0644 "${GOMODCACHE}/github.com/pion/transport/v5@v5.0.0/LICENSE" /usr/share/doc/release-factory-go-tools/dtls-transport.LICENSE \
+    && test -s /usr/share/doc/release-factory-go-tools/dtls-transport.LICENSE \
     && install -m 0755 /tmp/proxy-build/xray-bin /usr/local/bin/xray \
     && ln -sf /usr/local/bin/mihomo /usr/local/bin/clash-meta \
     && for binary in mihomo sing-box xray; do \
@@ -338,6 +347,8 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
     done \
     && for binary in sing-box xray; do \
         go version -m "/usr/local/bin/${binary}" | grep -Fq $'\tdep\tgoogle.golang.org/grpc\tv'"${PROXY_GRPC_VERSION}" || { echo "${binary} has an unexpected grpc version" >&2; exit 1; }; \
+        go version -m "/usr/local/bin/${binary}" | grep -Fq $'\tdep\tgithub.com/pion/dtls/v3\tv'"${PROXY_DTLS_VERSION}"$'\t' || { echo "${binary} has an unexpected DTLS version" >&2; exit 1; }; \
+        go version -m "/usr/local/bin/${binary}" | grep -Fq $'\tdep\tgithub.com/pion/transport/v5\tv5.0.0\t' || { echo "${binary} has an unexpected DTLS transport version" >&2; exit 1; }; \
     done \
     && for binary in mihomo sing-box; do \
         go version -m "/usr/local/bin/${binary}" | grep -Fq $'\tdep\tgithub.com/insomniacslk/dhcp\tv'"${PROXY_DHCP_VERSION}"$'\t' || { echo "${binary} has an unexpected DHCP version" >&2; exit 1; }; \
@@ -356,11 +367,11 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
 RUN curl -fsSL https://code-server.dev/install.sh | sh \
     && rm -rf /root/.cache/code-server
 
-# Keep code-server's bundled tar within its declared ^7.5.9 range while
-# upstream release artifacts catch up with security fixes.
+# VS Code's reviewed agent SDK installer uses tar.x({file, cwd}), supported by
+# tar 8. The self-contained bundle fixes advisories that still affect tar 7.
 RUN [[ "${CODE_SERVER_TAR_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
     && code_server_tar_dir="/usr/lib/code-server/lib/vscode/node_modules/tar" \
-    && tarball="$(npm pack --silent --pack-destination /tmp "tar@${CODE_SERVER_TAR_VERSION}")" \
+    && tarball="$(npm pack --ignore-scripts --silent --pack-destination /tmp "tar@${CODE_SERVER_TAR_VERSION}")" \
     && [[ "${tarball}" == "tar-${CODE_SERVER_TAR_VERSION}.tgz" ]] \
     && find "${code_server_tar_dir}" -mindepth 1 -delete \
     && tar -xzf "/tmp/${tarball}" --strip-components=1 -C "${code_server_tar_dir}" \
@@ -369,7 +380,7 @@ RUN [[ "${CODE_SERVER_TAR_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
     && find /tmp -maxdepth 1 -name "${tarball}" -delete
 
 # Patch the HTTP client bundled by VS Code until code-server includes the fix.
-ARG CODE_SERVER_UNDICI_VERSION=7.30.1
+ARG CODE_SERVER_UNDICI_VERSION=7.30.5
 RUN [[ "${CODE_SERVER_UNDICI_VERSION}" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] \
     && undici_dir="/usr/lib/code-server/lib/vscode/node_modules/undici" \
     && test "$(realpath "${undici_dir}")" = "${undici_dir}" \
@@ -383,8 +394,8 @@ RUN [[ "${CODE_SERVER_UNDICI_VERSION}" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] \
     && rm -f "/tmp/${tarball}"
 
 # Fix FTP directory/PASV parser denial of service in code-server's proxy dependencies.
-# https://github.com/patrickjuchli/basic-ftp/releases/tag/v6.2.2
-ARG CODE_SERVER_BASIC_FTP_VERSION=6.2.2
+# https://github.com/patrickjuchli/basic-ftp/releases/tag/v6.2.6
+ARG CODE_SERVER_BASIC_FTP_VERSION=6.2.6
 RUN [[ "${CODE_SERVER_BASIC_FTP_VERSION}" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] \
     && ftp_dir="/usr/lib/code-server/node_modules/basic-ftp" \
     && test "$(realpath "${ftp_dir}")" = "${ftp_dir}" \
@@ -399,7 +410,7 @@ RUN [[ "${CODE_SERVER_BASIC_FTP_VERSION}" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] \
 
 # Reject command injection via a line terminator following a comment token.
 # https://github.com/ljharb/shell-quote/security/advisories/GHSA-pqg4-j6r4-53mv
-ARG CODE_SERVER_SHELL_QUOTE_VERSION=1.11.0
+ARG CODE_SERVER_SHELL_QUOTE_VERSION=1.12.0
 RUN [[ "${CODE_SERVER_SHELL_QUOTE_VERSION}" =~ ^1[.][0-9]+[.][0-9]+$ ]] \
     && quote_dir="/usr/lib/code-server/lib/vscode/node_modules/shell-quote" \
     && test "$(realpath "${quote_dir}")" = "${quote_dir}" \

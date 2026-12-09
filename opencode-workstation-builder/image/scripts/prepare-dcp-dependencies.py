@@ -74,11 +74,14 @@ def prepare(package, baseline, cache, run=subprocess.run, config_dirs=()):
     babel_version = config["dcpBabelVersion"]
     if not re.fullmatch(r"7\.\d+\.\d+", babel_version):
         raise ValueError("DCP Babel must be pinned within the reviewed major version")
-    # OpenCode 1.19.5's Npm.add uses this package-specific cache and honors npm
+    cross_spawn_version = config["dcpCrossSpawnVersion"]
+    if not re.fullmatch(r"7\.\d+\.\d+", cross_spawn_version):
+        raise ValueError("DCP cross-spawn must be pinned within the reviewed major version")
+    # OpenCode 1.19.6's Npm.add uses this package-specific cache and honors npm
     # overrides, but skips reification if the plugin is already installed.
-    # https://github.com/anomalyco/opencode/blob/810c0eba1a7348036f8bdf61e6632d0c36c6876c/packages/core/src/npm.ts
+    # https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/core/src/npm.ts
     expected_overrides = {"seroval": version, "toml": toml_version, "zod": zod_version,
-                          "@babel/core": babel_version}
+                          "@babel/core": babel_version, "cross-spawn": cross_spawn_version}
 
     def cache_current(packages):
         package_versions = {}
@@ -103,11 +106,15 @@ def prepare(package, baseline, cache, run=subprocess.run, config_dirs=()):
         zod = resolve_dependency(packages, plugin, "zod")
         effect = resolve_dependency(packages, plugin, "effect")
         toml = resolve_dependency(packages, effect, "toml") if effect else None
+        sdk = resolve_dependency(packages, plugin, "@opencode-ai/sdk")
+        cross_spawn = resolve_dependency(packages, sdk, "cross-spawn") if sdk else None
         return (packages.get(zod, {}).get("version") == zod_version
-                and packages.get(toml, {}).get("version") == toml_version)
+                and packages.get(toml, {}).get("version") == toml_version
+                and packages.get(cross_spawn, {}).get("version") == cross_spawn_version)
 
     config_overrides = {"@opencode-ai/plugin": {
-        "zod": zod_version, "effect": {"toml": toml_version}}}
+        "zod": zod_version, "effect": {"toml": toml_version},
+        "@opencode-ai/sdk": {"cross-spawn": cross_spawn_version}}}
     for directory in dict.fromkeys(Path(path).absolute() for path in config_dirs):
         pin(directory, config_overrides, "@opencode-ai/plugin", config_current, run)
 

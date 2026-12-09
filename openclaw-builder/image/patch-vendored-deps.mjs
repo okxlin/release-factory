@@ -81,7 +81,7 @@ export async function patchNpmBundles(root, pins) {
 
 export function prepareNpmTar(directory, version) {
   assert.equal(fs.realpathSync(directory), directory, 'unexpected npm tar dependency path');
-  assert.equal(version, '8.0.5', 'unreviewed npm tar compatibility target');
+  assert.equal(version, '8.1.5', 'unreviewed npm tar compatibility target');
   const file = path.join(directory, 'package.json');
   assert.equal(fs.realpathSync(file), file, 'unexpected npm tar manifest path');
   const original = fs.readFileSync(file, 'utf8');

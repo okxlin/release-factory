@@ -42,6 +42,22 @@ Its existing dependencies are updated here without adding another runtime librar
   calls retain their API; Windows batch-file arguments now reject line breaks.
   https://github.com/advisories/GHSA-ghv9-86vm-4v8m
   https://github.com/moxystudio/node-cross-spawn/releases/tag/v7.1.2
+- The 2026-12-09 refresh pins Puppeteer Core 25.19.0 and sharp 0.35.6 within
+  their maintained API lines. Puppeteer retains its Node >= 22.12 requirement;
+  sharp retains Node >= 20.9 and updates its native libvips packages. The source
+  commit advances to `31ea00dd10ca624014cc910b2b19d3468222fdc7`, which preserves
+  uploaded reference images when starting a new MCP chat. Its three reviewed
+  `Browser.isConnected()` call sites retain the existing compatibility patch.
+  https://github.com/puppeteer/puppeteer/releases/tag/puppeteer-v25.19.0
+  https://github.com/lovell/sharp/releases/tag/v0.35.6
+  https://github.com/WJZ-P/gemini-skill/commit/31ea00dd10ca624014cc910b2b19d3468222fdc7
+  The lock also refreshes existing dependency ranges, including Hono 4.13.24,
+  node-server 2.1.11, ws 8.23.1 and Express 5.3.0. Express's declared ranges
+  now require content-disposition 2 and content-type 2; no overrides are added.
+  graceful-fs 4.2.12 uses the permissive BlueOak-1.0.0 license already used by
+  the reviewed tar bundle.
+  https://registry.npmjs.org/express/5.3.0
+  https://registry.npmjs.org/graceful-fs/4.2.12
 - Node 24 LTS is selected because Node 20 ended maintenance on 2026-04-30.
   https://github.com/nodejs/Release/blob/main/schedule.json
 
@@ -51,7 +67,13 @@ the production audit, daemon startup, Puppeteer/CDP, native image-processing, an
 profile persistence checks before publication. Build inputs record the resolved
 source commit and base image digest for each candidate.
 
-The remaining low-severity finding is deepmerge 4.3.1 at
+The 2026-12-09 production audit passes the existing high threshold and reports
+five moderate entries from glob through rimraf and the user-data-dir/preferences
+plugin chain. The reviewed cleanup call supplies `maxBusyTries` but no `ignore`
+patterns. npm proposes downgrading stealth to 2.10.4; that change is not applied.
+https://github.com/advisories/GHSA-c6wh-w8c3-cv3g
+
+An earlier audit reviewed the low-severity deepmerge 4.3.1 finding at
 `node_modules/deepmerge`, reached through puppeteer-extra's launch-option merge
 and the user-preferences plugin's preference merge. There is no patched deepmerge
 release for <https://github.com/advisories/GHSA-gcqx-w48m-w2h4>; npm's suggested
@@ -64,12 +86,24 @@ Recheck the finding by 2026-12-15 or when the source ref/plugin configuration ch
 The production audit threshold remains unchanged.
 
 LinuxServer's Nginx fallback is pinned in `configs/components.json`. Nginx
-1.30.4 fixes CVE-2026-42533 and CVE-2026-60005; Debian's older ABI-specific
+1.30.8 includes the TLS 1.3 CPU fix for CVE-2026-132779 and the resolver,
+HTTP/2, and alias handling fixes shipped after 1.30.4. Debian's older ABI-specific
 fancyindex module cannot be reused with it. The build compiles fancyindex 0.6.0
 from its immutable source against the same Nginx release using `--with-compat`.
 Both source archives are checksum-verified, and both BSD-2-Clause license texts
-are retained under `/usr/share/doc/nginx-fancyindex`. Desktop and `/files/`
-checks exercise the resulting Nginx configuration before publication.
+are retained under `/usr/share/doc/nginx-fancyindex` when this fallback is used.
+Older bases keep their Nginx configuration and file routes.
+
+LinuxServer Chrome `159.0.8154.58-1-ls144` uses Selkies 2.3.0's native HTTPS
+server instead of Nginx. A missing Nginx package is accepted only with the
+reviewed native binary path, version and service entry point. Native file
+listing and downloads use `/api/files/`. Smoke checks require the test file's
+listing and exact content, and reject both missing and wrong credentials at
+the desktop and file endpoints before publication.
+
+- <https://github.com/linuxserver/docker-baseimage-selkies/blob/8635003612f8d24fab6f627b684e96cd3a9880aa/Dockerfile>
+- <https://github.com/selkies-project/selkies/blob/17d85ae9b882af28f238d512124eae129dd1697a/crates/selkies/src/files/mod.rs>
+- <https://github.com/selkies-project/selkies/blob/17d85ae9b882af28f238d512124eae129dd1697a/crates/selkies/src/http/auth.rs>
 
 - <https://nginx.org/en/security_advisories.html>
 - <https://nginx.org/en/docs/configure.html>

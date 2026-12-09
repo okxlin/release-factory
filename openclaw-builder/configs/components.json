@@ -7,42 +7,42 @@
     "OPENCLAW_NODE_BOOKWORM_IMAGE": "docker.io/library/node:24-bookworm",
     "OPENCLAW_NODE_BOOKWORM_SLIM_IMAGE": "docker.io/library/node:24-bookworm-slim",
     "OPENCLAW_NPM_VERSION": "11.21.3",
-    "OPENCLAW_DOCKER_TOOLCHAIN_IMAGE": "docker.io/library/golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34",
+    "OPENCLAW_DOCKER_TOOLCHAIN_IMAGE": "docker.io/library/golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f",
     "OPENCLAW_DOCKER_CLI_SOURCE_REF": "c48360f51c53d2029ab6721ad4d012f9e14df846",
     "OPENCLAW_DOCKER_CLI_VERSION": "29.10.1",
     "OPENCLAW_DOCKER_COMPOSE_SOURCE_REF": "60046ef6022f64924562cb01806aaee0353ea5a1",
     "OPENCLAW_DOCKER_COMPOSE_VERSION": "5.8.1",
     "OPENCLAW_DOCKER_GRPC_VERSION": "1.85.0",
-    "OPENCLAW_DOCKER_CRYPTO_VERSION": "0.59.0",
+    "OPENCLAW_DOCKER_CRYPTO_VERSION": "0.60.0",
     "OPENCLAW_DOCKER_MOD_VERSION": "0.43.0",
-    "OPENCLAW_DOCKER_NET_VERSION": "0.63.0",
-    "OPENCLAW_DOCKER_OTEL_VERSION": "1.47.0"
+    "OPENCLAW_DOCKER_NET_VERSION": "0.64.0",
+    "OPENCLAW_DOCKER_OTEL_VERSION": "1.48.0"
   },
   "adm_zip": {
     "version": "0.6.1",
     "url": "https://registry.npmjs.org/adm-zip/-/adm-zip-0.6.1.tgz",
     "sha512": "5f0ae36bc9f1f5ee68d8dd66cb80ec28278aa5dae7002cabd70b5b3f1043806ccaccac84f6446d04503c99695d23e455943ec205935663fc10dbec9dc0e47a91"
   },
-  "test_daemon_image": "docker.io/library/docker:29-dind@sha256:fbbc96e0af32cdc190aff92ba97a1281a115351a723afe21af78879cc55126b0",
+  "test_daemon_image": "docker.io/library/docker:29-dind@sha256:637dfe00c0d4978768f4037864ecf8cb35f7a7ca6125f588fda21846f324141f",
   "test_sandbox_image": "docker.io/library/busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec",
   "npm_bundled": {
     "tar": {
-      "from": ["7.5.22", "7.5.24"],
-      "version": "8.0.5",
-      "url": "https://registry.npmjs.org/tar/-/tar-8.0.5.tgz",
-      "sha512": "898ae8487bff895b3905fcbbb97099553c9eeb8a1e72a1044cfde3bf192c0dc2657fc13786b787632853f90bbb6fe2609e2762b4b6906e4e19ba33409cf117f7"
+      "from": ["7.5.22", "7.5.24", "8.0.5"],
+      "version": "8.1.5",
+      "url": "https://registry.npmjs.org/tar/-/tar-8.1.5.tgz",
+      "sha512": "e7d90934d6bc82a1b307f47ea858a3c59c7a1d8d08b43a04bad9041bd058d346f8bdb27d17741d3f88cb83d2e43fab06d1f3d204bf705520ab1211511c46e368"
     },
     "brace-expansion": {
-      "from": ["5.0.9", "5.0.12", "5.0.13", "5.1.0"],
-      "version": "5.1.2",
-      "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.2.tgz",
-      "sha512": "10b858dc911eac805b8605beae1d3ff2096464068caa7d71dc102fa77c9350b4841a8ccc2bfe4f4fa59374182c76f26ac309afecc01034ec9d7d86ef2b55607f"
+      "from": ["5.0.9", "5.0.12", "5.0.13", "5.1.0", "5.1.2"],
+      "version": "5.1.4",
+      "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.4.tgz",
+      "sha512": "ebbc5b0661ec2d4c9bc14b15dc66a4cc3abf21c684edb770aa3dc155ab1fe3b464c6d8474bc8d65130d5c9da0e0c68885096ec82a0e5208f5200803cdd895f1d"
     },
     "undici": {
-      "from": ["6.28.0", "6.28.1", "6.29.0"],
-      "version": "6.29.1",
-      "url": "https://registry.npmjs.org/undici/-/undici-6.29.1.tgz",
-      "sha512": "12f46552dfd0a8012f5dd41e44c6147f0390b1fce90f3b7292b1b6a3018413fac1381a18bfdb85dfd673b0d0e1e254c51e14ebd973998ca91882e783d7666618"
+      "from": ["6.28.0", "6.28.1", "6.29.0", "6.29.1"],
+      "version": "6.29.2",
+      "url": "https://registry.npmjs.org/undici/-/undici-6.29.2.tgz",
+      "sha512": "0be5268f28485fa93d32daf756dc683d4e859b1578e0c4845ffcbf4d2246ebb3a400061dac253205ff55f561867a38a72a6ff1def8fd098093985e4d57472adb"
     },
     "ip-address": {
       "from": ["10.5.0", "10.7.2", "10.7.3", "10.7.4", "10.7.5", "10.7.6"],
@@ -71,16 +71,16 @@
       "sha512": "21f93529c2ebc5a1add6871c41a81034534d3aa46dd4b16e7a11271c7cc1f19e9c460231454d5305a888b14882740fa0cb93cbed8d485f7d4334a9119b1b578d"
     },
     "dompurify": {
-      "from": ["3.4.16", "3.4.17", "3.4.18"],
-      "version": "3.5.0",
-      "url": "https://registry.npmjs.org/dompurify/-/dompurify-3.5.0.tgz",
-      "sha512": "2d80b466413c3f5578d89b11613c0c7667bfd844fc4a939ce4003678e1633ff21a76f45dd9fc224f84d5cf9be47f2d17531d76692d946919139df54f34ebfdbf"
+      "from": ["3.4.16", "3.4.17", "3.4.18", "3.5.0"],
+      "version": "3.5.1",
+      "url": "https://registry.npmjs.org/dompurify/-/dompurify-3.5.1.tgz",
+      "sha512": "f5f45333440985a483cd1db2e189b9f405b7277c2f348b10ac54260e2942b04c4403f0da92cdade545e1ef9b44dfc3c1eeff12dbfdfe24fd544fcf59a3d62f12"
     },
     "undici": {
-      "from": ["8.11.2", "8.12.2", "8.12.3", "8.12.4"],
-      "version": "8.14.0",
-      "url": "https://registry.npmjs.org/undici/-/undici-8.14.0.tgz",
-      "sha512": "32a33ac2a391628d236f558553014a653156173e9578130f8fda29e47abe46f96b423212402c8b11fc79fbf8aa38b582fcb2f51e5889e6dd0d3f50606295de55"
+      "from": ["8.11.2", "8.12.2", "8.12.3", "8.12.4", "8.14.0"],
+      "version": "8.14.1",
+      "url": "https://registry.npmjs.org/undici/-/undici-8.14.1.tgz",
+      "sha512": "999f1e65e911c350aff78c408a0997370649aaf2f3f154ade30eb54d891feb5b70aa34cca20f35f2f3733886e79ee51ec9613956b2901c6dfad3b595c111c419"
     },
     "joi": {
       "from": ["18.2.9"],
@@ -96,10 +96,10 @@
       "compatibility": {"3.25.76": "v3"}
     },
     "hono": {
-      "from": ["4.13.12", "4.13.13", "4.13.16"],
-      "version": "4.13.23",
-      "url": "https://registry.npmjs.org/hono/-/hono-4.13.23.tgz",
-      "sha512": "392f74763edd72c7ed10458239e7fc8d16e71c4e656eb3aad21351aa34b23ec3a768666fbdfa1fd4a4b4e6140d6f89143827c3ab5986dcf987a17dfb0cc9c742"
+      "from": ["4.13.12", "4.13.13", "4.13.16", "4.13.23"],
+      "version": "4.13.24",
+      "url": "https://registry.npmjs.org/hono/-/hono-4.13.24.tgz",
+      "sha512": "a7df351895c899776d4e81418b63fd4a2a2951e0c3a86885623fc9dbd1746cdc3d4228934bfa7253933003656124239d834043f6b09a995af1552bf6dcfc4f7a"
     },
     "@hono/node-server": {
       "from": ["2.1.3", "2.1.5", "2.1.6"],
@@ -114,10 +114,10 @@
       "sha512": "1ded79ac0b388e2a79004033ed733d2fe4ba63c2c13080e3e987b06d8b897e60e73822966fedd32ce1a71c50530085bbc299b9a21b59f97ca8e4f11a1be3b6bd"
     },
     "seroval": {
-      "from": ["1.6.8", "1.6.11", "1.7.0"],
-      "version": "1.8.2",
-      "url": "https://registry.npmjs.org/seroval/-/seroval-1.8.2.tgz",
-      "sha512": "ce63318bff4c74b2b530a6b32e620fe91937f51b8ad17c9d77e40778e627b52dfba2525e4e3077fa7c158f871efd95a264979185c3b986d7f1b74994cd006c71"
+      "from": ["1.6.8", "1.6.11", "1.7.0", "1.8.2"],
+      "version": "1.9.0",
+      "url": "https://registry.npmjs.org/seroval/-/seroval-1.9.0.tgz",
+      "sha512": "8bf002f04cc8dcbcc3c00b054996a0357be25b368ebb75979bdb3be34db4f5c0b540c5112e07eed05083873818d8ce88131b8c823049243bddf48c4b2f905288"
     },
     "is-unsafe": {
       "from": ["2.0.2"],
@@ -144,17 +144,17 @@
       "sha512": "f013cadabfac2960bcb038a74702f0ac532ada55d3041c33618101f4b882ce77ccbab3a2e053af41f96add738b186f873dd3125697be93fb3debe02d0c43a03e"
     },
     "ws": {
-      "from": ["8.22.0"],
-      "version": "8.23.0",
-      "url": "https://registry.npmjs.org/ws/-/ws-8.23.0.tgz",
-      "sha512": "c029265fc40c3ab2a380ef075b65b20db4d219eaa4a1cc600f34bd891efdac401ec6dcbaff6ab38a5c77020f13a9ff72928a778ab2ca95ed0cb559f9aa3567a1"
+      "from": ["8.22.0", "8.23.0"],
+      "version": "8.23.1",
+      "url": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz",
+      "sha512": "d6bcd60d237434e8b7b69c201ec404c63591a0a506b630a427681945a691b738582dba0ccad388f698fd3d4ef20a0637edabaa75de0ec8ba1f6436e47ae6663c"
     }
   },
   "source_map_js": {
-    "from": ["1.2.1", "1.2.2"],
-    "version": "1.2.4",
-    "url": "https://registry.npmjs.org/source-map-js/-/source-map-js-1.2.4.tgz",
-    "sha512": "27b66332f1ddf4ed5f713ff9574f5059a69297605b5b1dc5e8ed3cb2975ef3635a99ff540741b145520f88d6d5b1d2a4a22cc7892a53a1da37be9d9b032f7530"
+    "from": ["1.2.1", "1.2.2", "1.2.4"],
+    "version": "1.3.0",
+    "url": "https://registry.npmjs.org/source-map-js/-/source-map-js-1.3.0.tgz",
+    "sha512": "a5d5157c859c2b490280af37d626ea9190dc2fb23dce58e33aed134059c0f9f890eb2d4262a601ed19133871cee39146320e4ffccbe4ffee13a10ee001800be5"
   },
   "markdown_packages": {
     "argparse": {

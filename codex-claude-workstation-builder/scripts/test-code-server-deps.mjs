@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { patchCodeServerDeps, verifyEditorConfigDeps, verifyZod } from '../image/patch-code-server-deps.mjs';
+import { pathToFileURL } from 'node:url';
+import { patchCodeServerDeps, verifyCodeServerWs, verifyEditorConfigDeps, verifyZod } from '../image/patch-code-server-deps.mjs';
 
 function install(directory, dependencies) {
   fs.mkdirSync(directory, {recursive: true});
@@ -75,6 +77,7 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
   const versions = new Map([
     ['node_modules/body-parser', '2.3.0'],
     ['node_modules/follow-redirects', '1.16.0'],
+    ['lib/vscode/node_modules/ws', '8.21.0'],
     ['lib/vscode/node_modules/zod', '4.4.3'],
     ['lib/vscode/node_modules/@github/copilot-sdk/node_modules/zod', '4.3.6'],
     ['lib/vscode/node_modules/@vscode/sandbox-runtime/node_modules/zod', '3.25.76'],
@@ -93,11 +96,12 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
   try {
     assert.equal(installEditorConfig(extensions), editorConfig);
     install(root, {'body-parser': '2.3.0', 'follow-redirects': '1.16.0', express: '5.2.1'});
-    install(vscode, {zod: '4.4.3', 'copilot-zod': 'npm:zod@4.3.6', '@vscode/sandbox-runtime': '0.0.1'});
+    install(vscode, {ws: '8.21.0', zod: '4.4.3', 'copilot-zod': 'npm:zod@4.3.6', '@vscode/sandbox-runtime': '0.0.1'});
     const copilot = path.join(vscode, 'node_modules/@github/copilot-sdk/node_modules');
     fs.mkdirSync(copilot, {recursive: true});
     fs.renameSync(path.join(vscode, 'node_modules/copilot-zod'), path.join(copilot, 'zod'));
     unchanged();
+    assert.throws(() => verifyCodeServerWs(root), /automatic Pong queue exceeded the default limit/);
     for (const [relative, version] of [...versions].filter(([relative]) => relative.endsWith('/zod'))) {
       assert.throws(() => verifyZod(path.join(root, relative), version.startsWith('3.') ? 'v3' : 'v4'),
         /bounded zod container parsed oversized elements/);
@@ -117,6 +121,7 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
       [path.join(editorConfig, 'package.json'), '0.18.3', /unreviewed EditorConfig extension version/],
       [path.join(editorConfig, 'node_modules/editorconfig/package.json'), '3.0.3', /unreviewed editorconfig consumer version/],
       [bracePackage, '5.0.12', /unreviewed brace-expansion version/],
+      [path.join(vscode, 'node_modules/ws/package.json'), '8.21.1', /unreviewed ws version/],
     ]) {
       const original = fs.readFileSync(file);
       fs.writeFileSync(file, JSON.stringify({...JSON.parse(original), version}));
@@ -189,7 +194,7 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
       };
       patch();
     } finally {fs.renameSync = rename;}
-    assert.equal(JSON.parse(fs.readFileSync(bracePackage)).version, '5.0.13');
+    assert.equal(JSON.parse(fs.readFileSync(bracePackage)).version, '5.1.4');
     const sandboxPackage = JSON.parse(fs.readFileSync(path.join(root,
       'lib/vscode/node_modules/@vscode/sandbox-runtime/node_modules/zod/package.json')));
     assert.equal(sandboxPackage.main, './v3/index.cjs');
@@ -217,5 +222,85 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
     fs.renameSync(absentEditorConfig, editorConfig);
     assert.deepEqual(trees(), beforeOmission);
     console.log('Verified custom extension omission remains supported');
+
+    // code-server 4.149.1 replaces the GitHub SDK with Microsoft's SDK 2.0.3.
+    // The integrity-verified release bundles Zod 4.6.7 at this new consumer path.
+    const legacySdk = path.join(vscode, 'node_modules/@github/copilot-sdk');
+    const microsoftSdk = path.join(vscode, 'node_modules/@microsoft/copilot-sdk');
+    fs.mkdirSync(path.dirname(microsoftSdk), {recursive: true});
+    fs.renameSync(legacySdk, microsoftSdk);
+    const sdkManifest = path.join(microsoftSdk, 'package.json');
+    fs.writeFileSync(sdkManifest, JSON.stringify({name: '@microsoft/copilot-sdk', version: '2.0.3'}));
+    const reviewedSdk = fs.readFileSync(sdkManifest);
+    const beforeUnknownSdk = trees();
+    fs.writeFileSync(sdkManifest, JSON.stringify({name: '@microsoft/copilot-sdk', version: '2.0.4'}));
+    assert.throws(patch, /unreviewed Microsoft Copilot SDK version/);
+    fs.writeFileSync(sdkManifest, reviewedSdk);
+    assert.deepEqual(trees(), beforeUnknownSdk);
+    fs.mkdirSync(legacySdk);
+    assert.throws(patch, /unreviewed Copilot SDK layout/);
+    fs.rmdirSync(legacySdk);
+    patch();
+    const migratedTrees = trees();
+    patch();
+    assert.deepEqual(trees(), migratedTrees);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(microsoftSdk, 'node_modules/zod/package.json'))).version, '4.6.7');
+    console.log('Verified Microsoft Copilot SDK layout, rejection of unknown or duplicate SDKs, and idempotency');
+  } finally {fs.rmSync(temporary, {recursive: true, force: true});}
+});
+
+test('keeps the agent SDK archive extraction contained with the reviewed tar API', {timeout: 120000}, async () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'code-server-tar-test-'));
+  try {
+    const dockerfile = fs.readFileSync(new URL('../image/Dockerfile', import.meta.url), 'utf8');
+    const version = process.env.CODE_SERVER_TEST_TAR_VERSION || dockerfile.match(/^ARG CODE_SERVER_TAR_VERSION=(\S+)$/m)?.[1];
+    assert.match(version, /^\d+\.\d+\.\d+$/);
+    const runtime = path.join(temporary, 'runtime');
+    install(runtime, {tar: version});
+    const require = createRequire(path.join(runtime, 'package.json'));
+    const pkg = require('tar/package.json');
+    const esm = path.join(runtime, 'node_modules/tar', pkg.exports['.'].import.default);
+    const fixture = path.join(temporary, 'fixture');
+    execFileSync('python3', ['-c', `
+import io, pathlib, sys, tarfile
+root = pathlib.Path(sys.argv[1]); root.mkdir()
+for name, records in {
+    'valid': [('valid.txt', b'valid', None)],
+    'direct': [('evil', None, '../secret.txt')],
+    # https://github.com/advisories/GHSA-mhqm-9wj8-w7r4
+    'nested': [('s1', None, '.'), ('s2', None, 's1/../secret.txt')],
+}.items():
+    with tarfile.open(root / (name + '.tar.gz'), 'w:gz') as archive:
+        for path, data, link in records:
+            entry = tarfile.TarInfo(path); entry.mode = 0o644
+            if link is not None:
+                entry.type = tarfile.SYMTYPE; entry.linkname = link
+                archive.addfile(entry)
+            else:
+                entry.size = len(data); archive.addfile(entry, io.BytesIO(data))
+`, fixture], {timeout: 10000, stdio: 'pipe'});
+    for (const [mode, tar] of [['cjs', require('tar')], ['esm', await import(pathToFileURL(esm))]]) {
+      const base = path.join(temporary, mode);
+      fs.mkdirSync(base);
+      fs.writeFileSync(path.join(base, 'secret.txt'), 'canary');
+      for (const name of ['valid', 'direct', 'nested']) {
+        const destination = path.join(base, name);
+        fs.mkdirSync(destination);
+        try {
+          // VS Code agentHostMain uses this exact file/cwd Promise API.
+          await tar.x({file: path.join(fixture, name + '.tar.gz'), cwd: destination});
+        } catch (error) {
+          if (name === 'valid') throw error;
+        }
+        if (name === 'valid') assert.equal(fs.readFileSync(path.join(destination, 'valid.txt'), 'utf8'), 'valid');
+        for (const link of ['evil', 's2']) {
+          const file = path.join(destination, link);
+          if (fs.existsSync(file)) assert.ok(fs.realpathSync.native(file).startsWith(destination + path.sep),
+            'SDK archive symlink escapes extraction root');
+        }
+        assert.equal(fs.readFileSync(path.join(base, 'secret.txt'), 'utf8'), 'canary');
+      }
+    }
+    console.log('Verified agent SDK tar.x file extraction, valid control, and direct/nested symlink containment in CJS/ESM');
   } finally {fs.rmSync(temporary, {recursive: true, force: true});}
 });

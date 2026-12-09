@@ -7,12 +7,12 @@ import path from 'node:path';
 import test from 'node:test';
 import { prepareNpmTar } from '../openclaw-builder/image/patch-vendored-deps.mjs';
 
-// Official tar 8.0.5 fixes the reviewed archive-parser and extraction advisories.
-// https://registry.npmjs.org/tar/8.0.5
+// Official tar 8.1.5 retains the reviewed API and fixes late zlib output after destroy.
+// https://registry.npmjs.org/tar/8.1.5
 const tarPin = JSON.parse(fs.readFileSync(new URL('../openclaw-builder/configs/components.json', import.meta.url))).npm_bundled.tar;
 const tarVersion = tarPin.version;
 const tarSha512 = tarPin.sha512;
-assert.match(tarVersion, /^8\.0\.\d+$/);
+assert.equal(tarVersion, '8.1.5');
 
 let verifiedArchive;
 async function archiveBytes() {

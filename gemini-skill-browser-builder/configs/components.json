@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "source_repository": "WJZ-P/gemini-skill",
-  "source_ref": "cde1835067660ad6748393127e56af4e683bfbe7",
+  "source_ref": "31ea00dd10ca624014cc910b2b19d3468222fdc7",
   "node_image": "docker.io/library/node:24-bookworm-slim",
   "variants": {
     "kasm": {
@@ -12,11 +12,11 @@
       "repository": "docker.io/linuxserver/chrome",
       "release_repository": "linuxserver/docker-chrome",
       "nginx": {
-        "minimum_version": "1.30.4",
-        "url": "https://nginx.org/packages/debian/pool/nginx/n/nginx/nginx_1.30.4-1~trixie_amd64.deb",
-        "sha256": "f675ec625809a495bb9e6c6319599305cd6a99f147a9009a93a839e508ccfc26",
-        "source_url": "https://nginx.org/download/nginx-1.30.4.tar.gz",
-        "source_sha256": "4261dc90e9e47c1c4041276e9aaa3d48ebe2e664f728e14fa95ae6c67d57a08b",
+        "minimum_version": "1.30.8",
+        "url": "https://nginx.org/packages/debian/pool/nginx/n/nginx/nginx_1.30.8-1~trixie_amd64.deb",
+        "sha256": "923cb6e3b49bc2b6af9aac5d951eb0ba0441f76b40c51ba0986d581a08aa9af4",
+        "source_url": "https://nginx.org/download/nginx-1.30.8.tar.gz",
+        "source_sha256": "f867314ada32e717b949930859656c48a72dc6657aec598db58af2f98a40e1c1",
         "fancyindex_version": "0.6.0",
         "fancyindex_url": "https://codeload.github.com/aperezdc/ngx-fancyindex/tar.gz/70311f239ec1e88ff79c669d126d08532ddb8554",
         "fancyindex_sha256": "25e820923e7cbe6a020b796137f77fd73391d4681d259a5a93a8feb01c5db89e"

@@ -65,7 +65,7 @@ test('repairs the real OpenClaw spawn and WebSocket packages without rewriting c
     for (const copy of copies.filter(copy => copy.current)) {
       const bytes = fs.readFileSync(copy.packageFile);
       const metadata = JSON.parse(bytes);
-      metadata.version = copy.name === 'ws' ? '8.23.1' : '7.1.3';
+      metadata.version = copy.name === 'ws' ? '8.23.2' : '7.1.3';
       const unreviewed = JSON.stringify(metadata);
       fs.writeFileSync(copy.packageFile, unreviewed);
       await assert.rejects(patchRuntimePackages(root, pins), new RegExp(`unreviewed ${copy.name} version`));

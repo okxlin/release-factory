@@ -94,10 +94,10 @@ for component, source in [('CLI', 'cli'), ('COMPOSE', 'compose')]:
 assert 'install -m 0644 /tmp/openclaw-runtime-docker-tools/licenses/* /usr/share/doc/release-factory/docker-tools/' in dockerfile
 PY
   test "$(grep -Fc -- 'AS openclaw-runtime-docker-tools' "${dockerfile}")" -eq 1
-  grep -Fq -- 'ARG OPENCLAW_DOCKER_CRYPTO_VERSION="0.59.0"' "${dockerfile}" || fail 'missing configured Go crypto pin'
+  grep -Fq -- 'ARG OPENCLAW_DOCKER_CRYPTO_VERSION="0.60.0"' "${dockerfile}" || fail 'missing configured Go crypto pin'
   grep -Fq -- 'ARG OPENCLAW_DOCKER_MOD_VERSION="0.43.0"' "${dockerfile}" || fail 'missing configured Go mod pin'
-  grep -Fq -- 'ARG OPENCLAW_DOCKER_NET_VERSION="0.63.0"' "${dockerfile}" || fail 'missing configured Go net pin'
-  grep -Fq -- 'ARG OPENCLAW_DOCKER_OTEL_VERSION="1.47.0"' "${dockerfile}" || fail 'missing configured OpenTelemetry pin'
+  grep -Fq -- 'ARG OPENCLAW_DOCKER_NET_VERSION="0.64.0"' "${dockerfile}" || fail 'missing configured Go net pin'
+  grep -Fq -- 'ARG OPENCLAW_DOCKER_OTEL_VERSION="1.48.0"' "${dockerfile}" || fail 'missing configured OpenTelemetry pin'
   grep -Fq -- '-require=golang.org/x/crypto@v${OPENCLAW_DOCKER_CRYPTO_VERSION}' "${dockerfile}"
   grep -Fq -- '-require=golang.org/x/mod@v${OPENCLAW_DOCKER_MOD_VERSION}' "${dockerfile}"
   grep -Fq -- '-require=golang.org/x/net@v${OPENCLAW_DOCKER_NET_VERSION}' "${dockerfile}"
@@ -122,9 +122,9 @@ PY
   printf '[openclaw-hardening-test] PASS: %s\n' "${name}"
 }
 
-OPENCLAW_DOCKER_CRYPTO_VERSION=0.59.0 OPENCLAW_DOCKER_MOD_VERSION=0.43.0 run_case legacy-stage-source build
-OPENCLAW_DOCKER_CRYPTO_VERSION=0.59.0 OPENCLAW_DOCKER_MOD_VERSION=0.43.0 run_case production-deps-stage-source production-deps
-OPENCLAW_DOCKER_CRYPTO_VERSION=0.59.0 OPENCLAW_DOCKER_MOD_VERSION=0.43.0 run_case platform-qualified-stage-source '--platform=linux/amd64 production-deps'
+OPENCLAW_DOCKER_CRYPTO_VERSION=0.60.0 OPENCLAW_DOCKER_MOD_VERSION=0.43.0 run_case legacy-stage-source build
+OPENCLAW_DOCKER_CRYPTO_VERSION=0.60.0 OPENCLAW_DOCKER_MOD_VERSION=0.43.0 run_case production-deps-stage-source production-deps
+OPENCLAW_DOCKER_CRYPTO_VERSION=0.60.0 OPENCLAW_DOCKER_MOD_VERSION=0.43.0 run_case platform-qualified-stage-source '--platform=linux/amd64 production-deps'
 
 module_case="${tmp_dir}/compose-module-check"
 mkdir -p "${module_case}/bin"
@@ -161,7 +161,7 @@ set -euo pipefail
 cat -- "${OPENCLAW_MODULE_FIXTURE}"
 SH
 chmod +x "${module_case}/bin/go"
-printf '/out/docker-compose: go1.27.4\n' > "${module_case}/absent.txt"
+printf '/out/docker-compose: go1.27.5\n' > "${module_case}/absent.txt"
 printf '\tdep\tgolang.org/x/mod\tv0.43.0\th1:fixture\n' > "${module_case}/current.txt"
 printf '\tdep\tgolang.org/x/mod\tv0.42.0\th1:fixture\n' > "${module_case}/stale.txt"
 for module_fixture in absent current; do
@@ -206,11 +206,11 @@ assert_rejected() {
 
 invalid_net="${tmp_dir}/invalid-net-version"
 create_fixture "${invalid_net}" production-deps
-OPENCLAW_DOCKER_NET_VERSION=0.63.0-preview assert_rejected "${invalid_net}" 'Docker tool versions must be stable semver values' invalid-net-version
+OPENCLAW_DOCKER_NET_VERSION=0.64.0-preview assert_rejected "${invalid_net}" 'Docker tool versions must be stable semver values' invalid-net-version
 
 invalid_otel="${tmp_dir}/invalid-otel-version"
 create_fixture "${invalid_otel}" production-deps
-OPENCLAW_DOCKER_OTEL_VERSION=1.47.0-preview assert_rejected "${invalid_otel}" 'Docker tool versions must be stable semver values' invalid-otel-version
+OPENCLAW_DOCKER_OTEL_VERSION=1.48.0-preview assert_rejected "${invalid_otel}" 'Docker tool versions must be stable semver values' invalid-otel-version
 
 missing_build="${tmp_dir}/missing-build-stage"
 create_fixture "${missing_build}" production-deps

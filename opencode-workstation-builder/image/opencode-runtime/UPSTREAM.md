@@ -1,25 +1,28 @@
 # OpenCode baseline
 
-This image bundles the Linux runtime artifacts of OpenCode 1.19.5, released at
-https://github.com/anomalyco/opencode/releases/tag/v1.19.5 from source commit
-`810c0eba1a7348036f8bdf61e6632d0c36c6876c`.
+This image bundles the Linux runtime artifacts of OpenCode 1.19.6, released at
+https://github.com/anomalyco/opencode/releases/tag/v1.19.6 from source commit
+`f4e363c8295fa90a03dddc451882fffe8fbce357`.
+This remains the stable V1 npm `latest` baseline as of 2026-12-09; GitHub's
+latest release is V2, which has a different plugin contract.
 
 The package lock pins the platform packages and their npm integrity values.
 Only the current Linux architecture is installed, with lifecycle scripts disabled.
 amd64 uses the baseline binary so first startup also works on CPUs without AVX2.
-The included MIT license is from the integrity-verified `opencode-ai@1.19.5` npm
+The included MIT license is from the integrity-verified `opencode-ai@1.19.6` npm
 distribution, which selects these same platform artifacts in its postinstall.
 
-`config.dcpPackage` pins the optional DCP bootstrap to 3.2.0, source commit
-`d637981555a18c3992472268a0657a948925d5fa`. This release retains OpenCode V1
+`config.dcpPackage` pins the optional DCP bootstrap to 3.2.2, source commit
+`4ceee97d8ad7dc1b776f13128a9e9a5fdd8d0d0a`. This release retains OpenCode V1
 support with a minimum version of 1.18.29, as documented at
-https://github.com/Tarquinen/opencode-dynamic-context-pruning/releases/tag/v3.2.0.
+https://github.com/Tarquinen/opencode-dynamic-context-pruning/releases/tag/v3.2.2.
 DCP is installed in the user's configuration/cache when enabled; its AGPL-3.0-or-later
 license and source are available at
 https://github.com/Tarquinen/opencode-dynamic-context-pruning.
 
 The default DCP cache pins `seroval` to 1.6.11, `toml` to 5.0.1,
-`zod` to 4.6.7 and Babel core to 7.29.13 (all MIT) through npm overrides.
+`zod` to 4.6.7, Babel core to 7.29.13 and `cross-spawn` to 7.1.2 (all MIT)
+through npm overrides.
 These retain the reviewed serializer, TOML parser and Zod security policy for
 the updated DCP release, and keep its TUI compiler on Babel 7.
 Seroval 1.6.11 also fixes typed-array constructor injection and RegExp-source
@@ -32,34 +35,48 @@ https://github.com/advisories/GHSA-4x5r-pxfx-6jf8
 `prepare-dcp-dependencies.py` seeds the override before OpenCode installs the
 plugin and refreshes existing default caches with lifecycle scripts disabled.
 OpenCode also installs `@opencode-ai/plugin` in its configuration directories;
-the script pins that consumer's Zod and Effect/TOML dependencies separately,
+the script pins that consumer's Zod, Effect/TOML and SDK/cross-spawn dependencies separately,
 preserving unrelated plugin overrides and dependency majors.
+OpenCode SDK 1.19.6 still pins vulnerable cross-spawn 7.0.6 exactly. The default
+cache override and the config override scoped to `@opencode-ai/plugin`'s SDK
+replace it with the fixed release within major 7. Existing default installs
+refresh stale lockfiles before plugin loading, with lifecycle scripts disabled:
+https://github.com/advisories/GHSA-w3gc-668g-rf8f
+https://github.com/advisories/GHSA-m6qr-m48x-3xhh
+https://github.com/advisories/GHSA-ghv9-86vm-4v8m
+https://registry.npmjs.org/cross-spawn/7.1.2
 TOML 5 retains `parse(content)` and rejects unsafe integer values rather than
 rounding them, as documented in
 https://github.com/BinaryMuse/toml-node/blob/v5.0.1/CHANGELOG.md.
 Explicit custom DCP package selections retain their own dependency policy.
 OpenCode's package cache and Arborist install behavior are verified against
-https://github.com/anomalyco/opencode/blob/810c0eba1a7348036f8bdf61e6632d0c36c6876c/packages/core/src/npm.ts.
+https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/core/src/npm.ts.
 CI scans the installed userland tree in addition to the image.
 
-The default DCP installed tree was audited on 2026-11-15. Its seven moderate
-dependency nodes propagate three remaining advisories; there are no high or
-critical findings in this native npm audit. Paths below are relative to
-`${XDG_CACHE_HOME:-$HOME/.cache}/opencode/packages/@tarquinen/opencode-dcp@3.2.0`:
+The default DCP installed tree was audited on 2026-12-09. Its seven moderate
+dependency nodes propagate five remaining advisories; there are no high or
+critical findings in the native npm audit or the unchanged Trivy workstation
+policy. Registry signatures verify for all 135 cache packages and all 27 config
+packages. Paths below are relative to
+`${XDG_CACHE_HOME:-$HOME/.cache}/opencode/packages/@tarquinen/opencode-dcp@3.2.2`:
 
 - `node_modules/effect` 4.0.0-beta.83 has cookie attribute injection
   <https://github.com/advisories/GHSA-chp3-j5qr-2vfr>, first fixed in
-  4.0.0-beta.103. `@opencode-ai/plugin` 1.19.5 pins beta.83 exactly. The default
+  4.0.0-beta.103. `@opencode-ai/plugin` 1.19.6 pins beta.83 exactly. The default
   config tree also installs this version at
   `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/node_modules/effect`; its audit has
   two moderate nodes from the same advisory. The reviewed
   distributed DCP/plugin JavaScript has no cookie or `makeCookie` references;
   this does not establish the behavior of libraries inside OpenCode's executable.
 - `node_modules/glob` 9.3.5 has AbortSignal cancellation bypass
-  <https://github.com/advisories/GHSA-3g3m-2fjr-6pw4>, first fixed in 14.0.2.
+  <https://github.com/advisories/GHSA-3g3m-2fjr-6pw4>, first fixed in 13.0.7,
+  and absolute-ignore pattern bypass
+  <https://github.com/advisories/GHSA-c6wh-w8c3-cv3g>, first fixed in 14.0.6.
   `babel-plugin-module-resolver` 5.0.2 requires Glob `^9.3.3`.
 - `node_modules/minimatch` 8.0.7 has glob-parts amplification
-  <https://github.com/advisories/GHSA-g3hv-75wg-m249>, first fixed in 11.0.1.
+  <https://github.com/advisories/GHSA-g3hv-75wg-m249>, first fixed in 11.0.1,
+  and literal-escape mismatch
+  <https://github.com/advisories/GHSA-c859-jr93-m5j4>, first fixed in 11.0.8.
   Glob 9.3.5 requires Minimatch `^8.0.2`.
 
 The reviewed `@opentui/solid` 0.4.5 `scripts/solid-transform.js` only enables
@@ -71,6 +88,9 @@ rendered TUI behavior and arbitrary custom compiler/plugin usage are outside
 this evidence. Patched Effect beta and Glob/Minimatch majors need upstream
 compatibility evidence before replacing the current consumer pins. Recheck
 these advisories when updating OpenCode, DCP or OpenTUI.
+The native amd64 baseline also passes authenticated serve health, rejects
+unauthenticated `/config` with 401, and loads DCP 3.2.2's `compress` server and
+permission hooks. Full image, persistence and native arm64 gates remain in CI.
 
 Update the version and both optional dependencies together, then regenerate the
 lock with `npm install --package-lock-only --ignore-scripts`. Verify both native

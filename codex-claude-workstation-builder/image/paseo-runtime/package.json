@@ -8,6 +8,8 @@
     "@getpaseo/cli": "0.3.1"
   },
   "overrides": {
+    "cross-spawn": "7.1.2",
+    "ws": "8.23.1",
     "fast-uri": "3.1.9",
     "@modelcontextprotocol/sdk": {
       "express": {

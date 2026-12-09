@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 ARG BASE_IMAGE
 ARG NODE_IMAGE
-ARG GO_TOOLS_IMAGE=docker.io/library/golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34
+ARG GO_TOOLS_IMAGE=docker.io/library/golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
 FROM ${GO_TOOLS_IMAGE} AS docker-plugins
 COPY gemini-skill-browser-builder/image/runtime/build-workstation-go-tools.sh /tmp/build-workstation-go-tools.sh
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    bash /tmp/build-workstation-go-tools.sh plugins
+    bash /tmp/build-workstation-go-tools.sh all
 
 FROM ${NODE_IMAGE} AS node-runtime
 FROM ${BASE_IMAGE} AS nginx-module
@@ -45,16 +45,22 @@ ARG SECURITY_REFRESH=manual
 RUN apt-get update \
     && for package in google-chrome-stable chromium chromium-browser locales; do apt-mark hold "$package" 2>/dev/null || true; done \
     && apt-get upgrade -y \
-    && apt-get purge -y docker-buildx-plugin docker-compose-plugin \
+    && for package in docker-buildx-plugin docker-compose-plugin; do \
+        case "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null)" in \
+            installed|config-files) apt-get purge -y "$package" || exit $? ;; \
+        esac; \
+    done \
     && apt-get install -y --no-install-recommends curl ca-certificates git gnupg \
     && ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
     && node --version \
     && rm -rf /var/lib/apt/lists/*
 
+COPY --from=docker-plugins /out/bin/docker /usr/local/bin/docker
 COPY --from=docker-plugins /out/cli-plugins/ /usr/libexec/docker/cli-plugins/
 COPY --from=docker-plugins /out/licenses/ /usr/share/doc/release-factory-go-tools/
-RUN docker buildx version | grep -F 'github.com/docker/buildx v0.39.1 ' \
+RUN docker --version | grep -F 'Docker version 29.10.1,' \
+    && docker buildx version | grep -F 'github.com/docker/buildx v0.39.1 ' \
     && docker compose version | grep -F 'Docker Compose version v5.8.1'
 
 RUN --mount=type=bind,source=gemini-skill-browser-builder/configs/components.json,target=/tmp/browser-components.json \
