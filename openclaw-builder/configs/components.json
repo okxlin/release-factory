@@ -33,16 +33,16 @@
       "sha512": "898ae8487bff895b3905fcbbb97099553c9eeb8a1e72a1044cfde3bf192c0dc2657fc13786b787632853f90bbb6fe2609e2762b4b6906e4e19ba33409cf117f7"
     },
     "brace-expansion": {
-      "from": ["5.0.9", "5.0.12", "5.0.13", "5.1.0"],
-      "version": "5.1.2",
-      "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.2.tgz",
-      "sha512": "10b858dc911eac805b8605beae1d3ff2096464068caa7d71dc102fa77c9350b4841a8ccc2bfe4f4fa59374182c76f26ac309afecc01034ec9d7d86ef2b55607f"
+      "from": ["5.0.9", "5.0.12", "5.0.13", "5.1.0", "5.1.2"],
+      "version": "5.1.4",
+      "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.4.tgz",
+      "sha512": "ebbc5b0661ec2d4c9bc14b15dc66a4cc3abf21c684edb770aa3dc155ab1fe3b464c6d8474bc8d65130d5c9da0e0c68885096ec82a0e5208f5200803cdd895f1d"
     },
     "undici": {
-      "from": ["6.28.0", "6.28.1", "6.29.0"],
-      "version": "6.29.1",
-      "url": "https://registry.npmjs.org/undici/-/undici-6.29.1.tgz",
-      "sha512": "12f46552dfd0a8012f5dd41e44c6147f0390b1fce90f3b7292b1b6a3018413fac1381a18bfdb85dfd673b0d0e1e254c51e14ebd973998ca91882e783d7666618"
+      "from": ["6.28.0", "6.28.1", "6.29.0", "6.29.1"],
+      "version": "6.29.2",
+      "url": "https://registry.npmjs.org/undici/-/undici-6.29.2.tgz",
+      "sha512": "0be5268f28485fa93d32daf756dc683d4e859b1578e0c4845ffcbf4d2246ebb3a400061dac253205ff55f561867a38a72a6ff1def8fd098093985e4d57472adb"
     },
     "ip-address": {
       "from": ["10.5.0", "10.7.2", "10.7.3", "10.7.4", "10.7.5", "10.7.6"],
