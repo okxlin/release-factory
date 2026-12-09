@@ -20,6 +20,29 @@ The 2026-11-14 lock refresh updates compatible Hono, node-server, fast-copy,
 ip-address, Express and qs dependencies. The high-severity audit gate
 still applies to the complete installed production graph.
 
+The 2026-12-09 security refresh pins cross-spawn to 7.1.2 and ws to 8.23.1
+(both MIT), preserving the SDK's cross-spawn 7 API and Paseo's ws 8 API.
+The complete installed graph passes the high-severity audit gate with
+280 verified registry signatures; the node-pty, Parcel watcher and sherpa-onnx
+native imports and the Paseo 0.3.1 CLI version also pass on Linux amd64.
+These pins fix the cross-spawn Windows command/argument injection advisories
+and the ws automatic-pong memory exhaustion advisory:
+
+- <https://registry.npmjs.org/cross-spawn/7.1.2>
+- <https://github.com/advisories/GHSA-ghv9-86vm-4v8m>
+- <https://github.com/advisories/GHSA-m6qr-m48x-3xhh>
+- <https://github.com/advisories/GHSA-w3gc-668g-rf8f>
+- <https://registry.npmjs.org/ws/8.23.1>
+- <https://github.com/advisories/GHSA-37g9-w4hg-h9qr>
+
+Paseo remains at 0.3.1 for this maintenance. The official latest release,
+[0.20.2](https://github.com/getpaseo/paseo/releases/tag/v0.20.2), removes the
+daemon-start deployment options used by this image, including `--foreground`,
+`--listen`, `--no-relay`, `--web-ui` and `--hostnames`. Its CLI reports
+`REMOVED_LAUNCH_OPTION` and directs foreground deployments to `daemon run`
+with environment/configuration overrides. Updating the daemon requires a
+separate migration of the supervised startup, authentication and health contract.
+
 The remaining UUID buffer-boundary advisory
 <https://github.com/advisories/GHSA-w5hq-g745-h8pq> affects v3/v5/v6 calls with an
 output buffer. The locked package is `node_modules/uuid` (9.0.1); the first fixed
