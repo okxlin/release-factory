@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const targets = [
   {relative: 'node_modules/body-parser', name: 'body-parser', from: '2.3.0', version: '2.4.0'},
   {relative: 'node_modules/follow-redirects', name: 'follow-redirects', from: ['1.16.0', '1.16.2'], version: '1.16.3'},
+  {relative: 'lib/vscode/node_modules/ws', name: 'ws', from: '8.21.0', version: '8.23.1'},
   {relative: 'lib/vscode/node_modules/zod', name: 'zod', from: '4.4.3', version: '4.6.7', api: 'v4'},
   {relative: 'lib/vscode/node_modules/@vscode/sandbox-runtime/node_modules/zod', name: 'zod', from: '3.25.76', version: '4.6.7', api: 'v3'},
 ];
@@ -188,6 +189,72 @@ export function verifyZod(directory, api) {
   `, directory, api], {timeout: 15000, stdio: 'pipe'});
 }
 
+export function verifyCodeServerWs(root) {
+  // VS Code's agentHostMain.js resolves this local package, including automatic Pong replies.
+  // https://github.com/websockets/ws/security/advisories/GHSA-37g9-w4hg-h9qr
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {once} from 'node:events';
+    import {createRequire} from 'node:module';
+    import path from 'node:path';
+    import {pathToFileURL} from 'node:url';
+    const root = process.argv[1];
+    const require = createRequire(path.join(root, 'lib/vscode/out/vs/platform/agentHost/node/agentHostMain.js'));
+    const directory = path.join(root, 'lib/vscode/node_modules/ws');
+    assert.ok(require.resolve('ws').startsWith(directory + path.sep));
+    const {WebSocket, WebSocketServer} = require('ws');
+    const esm = await import(pathToFileURL(path.join(directory, 'wrapper.mjs')));
+    assert.equal(esm.WebSocket, WebSocket);
+    assert.equal(esm.WebSocketServer, WebSocketServer);
+    const server = new WebSocketServer({host: '127.0.0.1', port: 0, perMessageDeflate: false});
+    await once(server, 'listening');
+    const connected = once(server, 'connection');
+    const client = new WebSocket('ws://127.0.0.1:' + server.address().port, {perMessageDeflate: false});
+    client.on('error', () => {});
+    await once(client, 'open');
+    const [peer] = await connected;
+    peer.on('error', () => {});
+    const socket = peer._socket;
+    const originalWrite = socket.write;
+    let held = 0;
+    let processed = 0;
+    let timer;
+    try {
+      peer.on('message', data => peer.send(data));
+      const message = once(client, 'message');
+      client.send('safe 中文 🙂');
+      assert.equal((await message)[0].toString(), 'safe 中文 🙂');
+      const pong = once(client, 'pong');
+      client.ping('heartbeat');
+      assert.equal((await pong)[0].toString(), 'heartbeat');
+      // Withhold transport callbacks while sending 64 real Ping frames.
+      client.pause();
+      socket.write = (chunk, encoding, callback) => {
+        if (typeof encoding === 'function') callback = encoding;
+        if (typeof callback === 'function') held++;
+        return false;
+      };
+      const completed = new Promise((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('bounded Pong regression timed out')), 2000);
+        peer.on('ping', () => { if (++processed === 64) resolve(); });
+        peer.once('close', resolve);
+      });
+      for (let i = 0; i < 64; i++) client.ping(Buffer.of(i));
+      await completed;
+      await new Promise(resolve => setImmediate(resolve));
+      assert.ok(held <= 60, 'automatic Pong queue exceeded the default limit');
+      assert.notEqual(peer.readyState, WebSocket.OPEN, 'malicious backpressure kept the connection open');
+    } finally {
+      clearTimeout(timer);
+      socket.write = originalWrite;
+      client.terminate();
+      peer.terminate();
+      await new Promise(resolve => server.close(resolve));
+    }
+  `, root], {timeout: 10000, stdio: 'pipe'});
+  console.log('Verified VS Code WebSocket resolution, CJS/ESM, echo, heartbeat and bounded automatic Pong protection');
+}
+
 export function verifyCodeServerDeps(root, editorConfig) {
   for (const target of codeServerTargets(root)) {
     const directory = path.join(root, target.relative);
@@ -259,6 +326,7 @@ export function verifyCodeServerDeps(root, editorConfig) {
       filesystem: {...config.filesystem, allowWrite: ['']}}).success, false);
     assert.deepEqual(sandbox.IgnoreViolationsConfigSchema.parse({'git status': ['/workspace']}), {'git status': ['/workspace']});
   `, root], {timeout: 15000, stdio: 'pipe'});
+  verifyCodeServerWs(root);
   if (editorConfig) verifyEditorConfigDeps(editorConfig);
   console.log('Verified code-server Express, redirects, Zod CJS/ESM and Sandbox Runtime schemas');
 }

@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { patchCodeServerDeps, verifyEditorConfigDeps, verifyZod } from '../image/patch-code-server-deps.mjs';
+import { patchCodeServerDeps, verifyCodeServerWs, verifyEditorConfigDeps, verifyZod } from '../image/patch-code-server-deps.mjs';
 
 function install(directory, dependencies) {
   fs.mkdirSync(directory, {recursive: true});
@@ -77,6 +77,7 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
   const versions = new Map([
     ['node_modules/body-parser', '2.3.0'],
     ['node_modules/follow-redirects', '1.16.0'],
+    ['lib/vscode/node_modules/ws', '8.21.0'],
     ['lib/vscode/node_modules/zod', '4.4.3'],
     ['lib/vscode/node_modules/@github/copilot-sdk/node_modules/zod', '4.3.6'],
     ['lib/vscode/node_modules/@vscode/sandbox-runtime/node_modules/zod', '3.25.76'],
@@ -95,11 +96,12 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
   try {
     assert.equal(installEditorConfig(extensions), editorConfig);
     install(root, {'body-parser': '2.3.0', 'follow-redirects': '1.16.0', express: '5.2.1'});
-    install(vscode, {zod: '4.4.3', 'copilot-zod': 'npm:zod@4.3.6', '@vscode/sandbox-runtime': '0.0.1'});
+    install(vscode, {ws: '8.21.0', zod: '4.4.3', 'copilot-zod': 'npm:zod@4.3.6', '@vscode/sandbox-runtime': '0.0.1'});
     const copilot = path.join(vscode, 'node_modules/@github/copilot-sdk/node_modules');
     fs.mkdirSync(copilot, {recursive: true});
     fs.renameSync(path.join(vscode, 'node_modules/copilot-zod'), path.join(copilot, 'zod'));
     unchanged();
+    assert.throws(() => verifyCodeServerWs(root), /automatic Pong queue exceeded the default limit/);
     for (const [relative, version] of [...versions].filter(([relative]) => relative.endsWith('/zod'))) {
       assert.throws(() => verifyZod(path.join(root, relative), version.startsWith('3.') ? 'v3' : 'v4'),
         /bounded zod container parsed oversized elements/);
@@ -119,6 +121,7 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
       [path.join(editorConfig, 'package.json'), '0.18.3', /unreviewed EditorConfig extension version/],
       [path.join(editorConfig, 'node_modules/editorconfig/package.json'), '3.0.3', /unreviewed editorconfig consumer version/],
       [bracePackage, '5.0.12', /unreviewed brace-expansion version/],
+      [path.join(vscode, 'node_modules/ws/package.json'), '8.21.1', /unreviewed ws version/],
     ]) {
       const original = fs.readFileSync(file);
       fs.writeFileSync(file, JSON.stringify({...JSON.parse(original), version}));

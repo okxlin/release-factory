@@ -9,6 +9,15 @@ and the existing high-severity audit threshold are checked before replacement.
   qs, content-type and iconv-lite versions.
 - [follow-redirects 1.16.3](https://www.npmjs.com/package/follow-redirects/v/1.16.3): MIT.
   Fixes [GHSA-mrwp-f3q8-3g9p](https://github.com/advisories/GHSA-mrwp-f3q8-3g9p).
+- [ws 8.23.1](https://registry.npmjs.org/ws/8.23.1): MIT, Node 10 or later,
+  no production dependencies. Replaces VS Code's reviewed 8.21.0 package at
+  `lib/vscode/node_modules/ws` and fixes the automatic-Pong memory exhaustion
+  advisory [GHSA-37g9-w4hg-h9qr](https://github.com/websockets/ws/security/advisories/GHSA-37g9-w4hg-h9qr).
+  The server-relative CommonJS resolution and ESM wrapper keep the same exports.
+  Runtime checks exercise text echo and heartbeat, then withhold transport
+  callbacks while sending 64 Ping frames to verify the default bounded Pong
+  queue closes the abusive connection. The original 8.21.0 consumer fails
+  this check; unknown versions stop replacement and rollback remains intact.
 - [brace-expansion 5.1.4](https://www.npmjs.com/package/brace-expansion/v/5.1.4): MIT.
   Replaces EditorConfig's 5.0.5 with its complete nested balanced-match 4.0.4
   dependency. It fixes CVE-2026-13149, CVE-2026-14257, CVE-2026-69152,
