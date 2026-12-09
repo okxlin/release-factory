@@ -27,10 +27,10 @@
   "test_sandbox_image": "docker.io/library/busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec",
   "npm_bundled": {
     "tar": {
-      "from": ["7.5.22", "7.5.24"],
-      "version": "8.0.5",
-      "url": "https://registry.npmjs.org/tar/-/tar-8.0.5.tgz",
-      "sha512": "898ae8487bff895b3905fcbbb97099553c9eeb8a1e72a1044cfde3bf192c0dc2657fc13786b787632853f90bbb6fe2609e2762b4b6906e4e19ba33409cf117f7"
+      "from": ["7.5.22", "7.5.24", "8.0.5"],
+      "version": "8.1.5",
+      "url": "https://registry.npmjs.org/tar/-/tar-8.1.5.tgz",
+      "sha512": "e7d90934d6bc82a1b307f47ea858a3c59c7a1d8d08b43a04bad9041bd058d346f8bdb27d17741d3f88cb83d2e43fab06d1f3d204bf705520ab1211511c46e368"
     },
     "brace-expansion": {
       "from": ["5.0.9", "5.0.12", "5.0.13", "5.1.0", "5.1.2"],
