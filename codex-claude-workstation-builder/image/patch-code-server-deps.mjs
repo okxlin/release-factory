@@ -8,7 +8,6 @@ const targets = [
   {relative: 'node_modules/body-parser', name: 'body-parser', from: '2.3.0', version: '2.4.0'},
   {relative: 'node_modules/follow-redirects', name: 'follow-redirects', from: ['1.16.0', '1.16.2'], version: '1.16.3'},
   {relative: 'lib/vscode/node_modules/zod', name: 'zod', from: '4.4.3', version: '4.6.7', api: 'v4'},
-  {relative: 'lib/vscode/node_modules/@github/copilot-sdk/node_modules/zod', name: 'zod', from: '4.3.6', version: '4.6.7', api: 'v4'},
   {relative: 'lib/vscode/node_modules/@vscode/sandbox-runtime/node_modules/zod', name: 'zod', from: '3.25.76', version: '4.6.7', api: 'v3'},
 ];
 
@@ -19,6 +18,20 @@ function packageAt(directory, name) {
   const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.equal(pkg.name, name);
   return pkg;
+}
+
+function codeServerTargets(root) {
+  const legacy = 'lib/vscode/node_modules/@github/copilot-sdk';
+  const microsoft = 'lib/vscode/node_modules/@microsoft/copilot-sdk';
+  const present = [legacy, microsoft].filter(relative =>
+    fs.lstatSync(path.join(root, relative), {throwIfNoEntry: false}));
+  assert.equal(present.length, 1, 'unreviewed Copilot SDK layout');
+  if (present[0] === microsoft) {
+    assert.equal(packageAt(path.join(root, microsoft), '@microsoft/copilot-sdk').version,
+      '2.0.3', 'unreviewed Microsoft Copilot SDK version');
+  }
+  return [...targets, {relative: present[0] + '/node_modules/zod', name: 'zod',
+    from: present[0] === legacy ? '4.3.6' : '4.6.7', version: '4.6.7', api: 'v4'}];
 }
 
 function editorConfigAt(extensions, requested) {
@@ -59,7 +72,7 @@ export function verifyEditorConfigDeps(directory) {
     const minimatchRequire = createRequire(path.join(minimatchDirectory, 'package.json'));
     const braceDirectory = path.join(consumerDirectory, 'node_modules/brace-expansion');
     assert.ok(minimatchRequire.resolve('brace-expansion').startsWith(braceDirectory + path.sep));
-    assert.equal(JSON.parse(fs.readFileSync(path.join(braceDirectory, 'package.json'))).version, '5.0.13');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(braceDirectory, 'package.json'))).version, '5.1.4');
     const braceRequire = createRequire(path.join(braceDirectory, 'package.json'));
     const balancedDirectory = path.join(braceDirectory, 'node_modules/balanced-match');
     assert.ok(braceRequire.resolve('balanced-match').startsWith(balancedDirectory + path.sep));
@@ -176,7 +189,7 @@ export function verifyZod(directory, api) {
 }
 
 export function verifyCodeServerDeps(root, editorConfig) {
-  for (const target of targets) {
+  for (const target of codeServerTargets(root)) {
     const directory = path.join(root, target.relative);
     assert.equal(packageAt(directory, target.name).version, target.version);
     if (target.api) verifyZod(directory, target.api);
@@ -264,11 +277,11 @@ export function patchCodeServerDeps(root, staging, extensions, requested) {
       'security staging root must be separate from extensions');
     editorConfig = editorConfigAt(extensions, requested);
   }
-  const selected = [...targets];
+  const selected = codeServerTargets(root);
   if (editorConfig) selected.push({
     relative: 'extensions/editorconfig.editorconfig-0.18.2-universal/node_modules/editorconfig/node_modules/brace-expansion',
     directory: path.join(editorConfig, 'node_modules/editorconfig/node_modules/brace-expansion'),
-    name: 'brace-expansion', from: '5.0.5', version: '5.0.13',
+    name: 'brace-expansion', from: '5.0.5', version: '5.1.4',
   });
   // Validate all targets and sources before constructing or replacing any tree.
   const plans = selected.map(target => {

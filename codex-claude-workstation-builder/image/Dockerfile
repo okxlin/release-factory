@@ -29,7 +29,7 @@ ARG RUST_VERSION=stable
 ARG BUN_VERSION=latest
 ARG DENO_VERSION=latest
 ARG ACTIONLINT_VERSION=1.7.12
-ARG CODE_SERVER_TAR_VERSION=7.5.22
+ARG CODE_SERVER_TAR_VERSION=8.1.5
 # CI overrides these proxy inputs from the upstream resolver; defaults keep
 # standalone local builds reproducible when no build arguments are supplied.
 ARG MIHOMO_VERSION=1.19.34
@@ -356,11 +356,11 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
 RUN curl -fsSL https://code-server.dev/install.sh | sh \
     && rm -rf /root/.cache/code-server
 
-# Keep code-server's bundled tar within its declared ^7.5.9 range while
-# upstream release artifacts catch up with security fixes.
+# VS Code's reviewed agent SDK installer uses tar.x({file, cwd}), supported by
+# tar 8. The self-contained bundle fixes advisories that still affect tar 7.
 RUN [[ "${CODE_SERVER_TAR_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
     && code_server_tar_dir="/usr/lib/code-server/lib/vscode/node_modules/tar" \
-    && tarball="$(npm pack --silent --pack-destination /tmp "tar@${CODE_SERVER_TAR_VERSION}")" \
+    && tarball="$(npm pack --ignore-scripts --silent --pack-destination /tmp "tar@${CODE_SERVER_TAR_VERSION}")" \
     && [[ "${tarball}" == "tar-${CODE_SERVER_TAR_VERSION}.tgz" ]] \
     && find "${code_server_tar_dir}" -mindepth 1 -delete \
     && tar -xzf "/tmp/${tarball}" --strip-components=1 -C "${code_server_tar_dir}" \
@@ -369,7 +369,7 @@ RUN [[ "${CODE_SERVER_TAR_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
     && find /tmp -maxdepth 1 -name "${tarball}" -delete
 
 # Patch the HTTP client bundled by VS Code until code-server includes the fix.
-ARG CODE_SERVER_UNDICI_VERSION=7.30.1
+ARG CODE_SERVER_UNDICI_VERSION=7.30.5
 RUN [[ "${CODE_SERVER_UNDICI_VERSION}" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] \
     && undici_dir="/usr/lib/code-server/lib/vscode/node_modules/undici" \
     && test "$(realpath "${undici_dir}")" = "${undici_dir}" \
@@ -383,8 +383,8 @@ RUN [[ "${CODE_SERVER_UNDICI_VERSION}" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] \
     && rm -f "/tmp/${tarball}"
 
 # Fix FTP directory/PASV parser denial of service in code-server's proxy dependencies.
-# https://github.com/patrickjuchli/basic-ftp/releases/tag/v6.2.2
-ARG CODE_SERVER_BASIC_FTP_VERSION=6.2.2
+# https://github.com/patrickjuchli/basic-ftp/releases/tag/v6.2.6
+ARG CODE_SERVER_BASIC_FTP_VERSION=6.2.6
 RUN [[ "${CODE_SERVER_BASIC_FTP_VERSION}" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] \
     && ftp_dir="/usr/lib/code-server/node_modules/basic-ftp" \
     && test "$(realpath "${ftp_dir}")" = "${ftp_dir}" \
@@ -399,7 +399,7 @@ RUN [[ "${CODE_SERVER_BASIC_FTP_VERSION}" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] \
 
 # Reject command injection via a line terminator following a comment token.
 # https://github.com/ljharb/shell-quote/security/advisories/GHSA-pqg4-j6r4-53mv
-ARG CODE_SERVER_SHELL_QUOTE_VERSION=1.11.0
+ARG CODE_SERVER_SHELL_QUOTE_VERSION=1.12.0
 RUN [[ "${CODE_SERVER_SHELL_QUOTE_VERSION}" =~ ^1[.][0-9]+[.][0-9]+$ ]] \
     && quote_dir="/usr/lib/code-server/lib/vscode/node_modules/shell-quote" \
     && test "$(realpath "${quote_dir}")" = "${quote_dir}" \
