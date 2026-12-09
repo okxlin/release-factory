@@ -10,13 +10,14 @@ import { dirname, join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { gzipSync } from 'node:zlib'
+import { gunzipSync, gzipSync } from 'node:zlib'
 
 import { patchUpstreamSkills } from './patch-dsh-upstream-skills.mjs'
 
 const packageRoot = resolve(process.argv[2])
 const archivePath = join(packageRoot, 'src/archive.ts')
 const { readArchive, digestFiles, downloadSkillSet, fetchArchive } = await import(pathToFileURL(archivePath))
+const upstreamFixture = await import(pathToFileURL(join(packageRoot, 'tests/harness.ts')))
 const require = createRequire(join(packageRoot, 'package.json'))
 const tarDirectory = dirname(dirname(dirname(dirname(require.resolve('tar')))))
 const tarManifest = JSON.parse(await readFile(join(tarDirectory, 'package.json'), 'utf8'))
@@ -63,6 +64,14 @@ const records = () => [
 const withLicense = entries => [{ path: `${root}/LICENSE`, content: kept.LICENSE }, ...entries]
 const read = (entries, limit = 100000) => readArchive(Readable.from([tarball(entries)]), selection, limit)
 const text = files => Object.fromEntries([...files].map(([path, data]) => [path, data.toString()]))
+
+test('executes the upstream Header fixture and preserves its archive bytes and kept content', async () => {
+  const archive = upstreamFixture.repository()
+  assert.equal(createHash('sha256').update(gunzipSync(archive)).digest('hex'),
+    'e9a27463f1906c376e72f79aacb2a4a8b814a33e2606d14f52454a5b15b943f2')
+  const files = await readArchive(Readable.from([archive]), upstreamFixture.SELECTION, 100000)
+  assert.deepEqual(text(files), upstreamFixture.KEPT)
+})
 
 test('reads selected gzip and raw files, excludes other entries, and preserves the digest', async () => {
   for (const gzip of [true, false]) {
@@ -157,15 +166,23 @@ test('patch is idempotent and rejects source, manifest and symlink drift without
   const stage = await mkdtemp(join(tmpdir(), 'dsh-upstream-skills-patch-'))
   t.after(() => rm(stage, { recursive: true, force: true }))
   await mkdir(join(stage, 'src'))
+  await mkdir(join(stage, 'tests'))
   const manifest = await readFile(join(packageRoot, 'package.json'), 'utf8')
   const source = await readFile(archivePath, 'utf8')
+  const harness = await readFile(join(packageRoot, 'tests/harness.ts'), 'utf8')
   await writeFile(join(stage, 'package.json'), manifest)
   await writeFile(join(stage, 'src/archive.ts'), source)
+  await writeFile(join(stage, 'tests/harness.ts'), harness)
   assert.equal(await patchUpstreamSkills(stage), 'already patched')
   await writeFile(join(stage, 'src/archive.ts'), `${source}\n// unreviewed drift\n`)
   await assert.rejects(patchUpstreamSkills(stage), /unreviewed/)
   assert.equal(await readFile(join(stage, 'package.json'), 'utf8'), manifest)
   await writeFile(join(stage, 'src/archive.ts'), source)
+  await writeFile(join(stage, 'tests/harness.ts'), `${harness}\n// unreviewed fixture drift\n`)
+  await assert.rejects(patchUpstreamSkills(stage), /unreviewed/)
+  assert.equal(await readFile(join(stage, 'src/archive.ts'), 'utf8'), source)
+  assert.equal(await readFile(join(stage, 'package.json'), 'utf8'), manifest)
+  await writeFile(join(stage, 'tests/harness.ts'), harness)
   await writeFile(join(stage, 'package.json'), manifest.replace('@deepseek-ai/dsh-upstream-skills', 'wrong-package'))
   await assert.rejects(patchUpstreamSkills(stage), /unexpected upstream-skills package/)
   assert.equal(await readFile(join(stage, 'src/archive.ts'), 'utf8'), source)
