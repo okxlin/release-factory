@@ -45,7 +45,11 @@ ARG SECURITY_REFRESH=manual
 RUN apt-get update \
     && for package in google-chrome-stable chromium chromium-browser locales; do apt-mark hold "$package" 2>/dev/null || true; done \
     && apt-get upgrade -y \
-    && apt-get purge -y docker-buildx-plugin docker-compose-plugin \
+    && for package in docker-buildx-plugin docker-compose-plugin; do \
+        case "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null)" in \
+            installed|config-files) apt-get purge -y "$package" || exit $? ;; \
+        esac; \
+    done \
     && apt-get install -y --no-install-recommends curl ca-certificates git gnupg \
     && ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
