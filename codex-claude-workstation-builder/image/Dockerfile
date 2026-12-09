@@ -51,6 +51,9 @@ ARG SING_BOX_GO_JOSE_VERSION=4.1.9
 # DHCP has no stable tags; pin the reviewed fix separately from the resolver.
 # https://github.com/advisories/GHSA-jp3c-6v3g-mpxv
 ARG PROXY_DHCP_VERSION=0.0.0-20260719225207-c76316d4aa82
+# Pin the reviewed DTLS security release before resolving either proxy graph.
+# https://github.com/pion/dtls/releases/tag/v3.1.14
+ARG PROXY_DTLS_VERSION=3.1.14
 ARG PNPM_VERSION=latest
 ARG YARN_VERSION=stable
 ARG RUFF_VERSION=latest
@@ -303,6 +306,7 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
     && sing_box_ldflags="$(cat /tmp/proxy-build/sing-box/release/LDFLAGS)" \
     && (cd /tmp/proxy-build/sing-box \
         && go mod edit \
+            -require="github.com/pion/dtls/v3@v${PROXY_DTLS_VERSION}" \
             -require="github.com/go-jose/go-jose/v4@v${SING_BOX_GO_JOSE_VERSION}" \
             -require="github.com/insomniacslk/dhcp@v${PROXY_DHCP_VERSION}" \
             -require="golang.org/x/crypto@v${PROXY_X_CRYPTO_VERSION}" \
@@ -316,6 +320,7 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
             -o /tmp/proxy-build/sing-box-bin ./cmd/sing-box) \
     && (cd /tmp/proxy-build/xray \
         && go mod edit \
+            -require="github.com/pion/dtls/v3@v${PROXY_DTLS_VERSION}" \
             -require="golang.org/x/crypto@v${PROXY_X_CRYPTO_VERSION}" \
             -require="golang.org/x/net@v${PROXY_X_NET_VERSION}" \
             -require="golang.org/x/text@v${PROXY_X_TEXT_VERSION}" \
@@ -329,6 +334,10 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
     && install -Dm 0644 /tmp/proxy-build/sing-box/LICENSE /usr/share/doc/sing-box/LICENSE \
     && install -Dm 0644 "${GOMODCACHE}/github.com/insomniacslk/dhcp@v${PROXY_DHCP_VERSION}/LICENSE" /usr/share/doc/release-factory-go-tools/dhcp.LICENSE \
     && test -s /usr/share/doc/release-factory-go-tools/dhcp.LICENSE \
+    && install -Dm 0644 "${GOMODCACHE}/github.com/pion/dtls/v3@v${PROXY_DTLS_VERSION}/LICENSE" /usr/share/doc/release-factory-go-tools/dtls.LICENSE \
+    && test -s /usr/share/doc/release-factory-go-tools/dtls.LICENSE \
+    && install -Dm 0644 "${GOMODCACHE}/github.com/pion/transport/v5@v5.0.0/LICENSE" /usr/share/doc/release-factory-go-tools/dtls-transport.LICENSE \
+    && test -s /usr/share/doc/release-factory-go-tools/dtls-transport.LICENSE \
     && install -m 0755 /tmp/proxy-build/xray-bin /usr/local/bin/xray \
     && ln -sf /usr/local/bin/mihomo /usr/local/bin/clash-meta \
     && for binary in mihomo sing-box xray; do \
@@ -338,6 +347,8 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
     done \
     && for binary in sing-box xray; do \
         go version -m "/usr/local/bin/${binary}" | grep -Fq $'\tdep\tgoogle.golang.org/grpc\tv'"${PROXY_GRPC_VERSION}" || { echo "${binary} has an unexpected grpc version" >&2; exit 1; }; \
+        go version -m "/usr/local/bin/${binary}" | grep -Fq $'\tdep\tgithub.com/pion/dtls/v3\tv'"${PROXY_DTLS_VERSION}"$'\t' || { echo "${binary} has an unexpected DTLS version" >&2; exit 1; }; \
+        go version -m "/usr/local/bin/${binary}" | grep -Fq $'\tdep\tgithub.com/pion/transport/v5\tv5.0.0\t' || { echo "${binary} has an unexpected DTLS transport version" >&2; exit 1; }; \
     done \
     && for binary in mihomo sing-box; do \
         go version -m "/usr/local/bin/${binary}" | grep -Fq $'\tdep\tgithub.com/insomniacslk/dhcp\tv'"${PROXY_DHCP_VERSION}"$'\t' || { echo "${binary} has an unexpected DHCP version" >&2; exit 1; }; \

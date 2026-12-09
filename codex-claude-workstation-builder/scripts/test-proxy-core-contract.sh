@@ -64,6 +64,7 @@ require_pattern '^ARG PROXY_GRPC_VERSION='
 require_pattern '^ARG MIHOMO_COMPRESS_VERSION='
 require_pattern '^ARG SING_BOX_GO_JOSE_VERSION='
 require_pattern '^ARG PROXY_DHCP_VERSION='
+require_pattern '^ARG PROXY_DTLS_VERSION='
 
 [ -f "${RESOLVER}" ] || fail "resolver is missing: ${RESOLVER}"
 [ -f "${POLICY}" ] || fail "policy is missing: ${POLICY}"
@@ -89,6 +90,11 @@ require_text 'github.com/insomniacslk/dhcp@v${PROXY_DHCP_VERSION}'
 require_text '${GOMODCACHE}/github.com/insomniacslk/dhcp@v${PROXY_DHCP_VERSION}/LICENSE'
 require_text '/usr/share/doc/release-factory-go-tools/dhcp.LICENSE'
 require_text 'test -s /usr/share/doc/release-factory-go-tools/dhcp.LICENSE'
+require_text 'github.com/pion/dtls/v3@v${PROXY_DTLS_VERSION}'
+require_text '${GOMODCACHE}/github.com/pion/dtls/v3@v${PROXY_DTLS_VERSION}/LICENSE'
+require_text 'test -s /usr/share/doc/release-factory-go-tools/dtls.LICENSE'
+require_text '${GOMODCACHE}/github.com/pion/transport/v5@v5.0.0/LICENSE'
+require_text 'test -s /usr/share/doc/release-factory-go-tools/dtls-transport.LICENSE'
 require_text 'for binary in mihomo sing-box; do'
 require_text 'go version -m /usr/local/bin/sing-box'
 require_text 'go version -m /usr/local/bin/mihomo'
@@ -148,6 +154,65 @@ for binary in ("mihomo", "sing-box"):
         if (result.returncode == 0) != accepted:
             raise SystemExit(f"FAIL: DHCP metadata control {binary}/{name}: {result.stderr}")
 print("DHCP linked module controls passed (12 cases)")
+
+pin = re.search(r"^ARG PROXY_DTLS_VERSION=(\S+)$", text, re.MULTILINE)
+if pin is None:
+    raise SystemExit("FAIL: DTLS pin is missing")
+version = pin.group(1)
+override = '-require="github.com/pion/dtls/v3@v${PROXY_DTLS_VERSION}"'
+if text.count(override) != 2:
+    raise SystemExit("FAIL: both sing-box and xray builds must require the DTLS pin")
+for source in ("sing-box", "xray"):
+    block = text.split(f"&& (cd /tmp/proxy-build/{source} \\", 1)[1].split("&& go mod tidy", 1)[0]
+    if override not in block:
+        raise SystemExit(f"FAIL: {source} source build does not require the DTLS pin")
+guards = [line.strip().removesuffix(" \\") for line in text.splitlines()
+          if "go version -m" in line and "github.com/pion/dtls/v3" in line]
+if len(guards) != 1:
+    raise SystemExit("FAIL: the shared DTLS linked-version guard is missing")
+cases = [
+    ("current", "v" + version, 0, True),
+    ("vulnerable", "v3.1.5", 0, False),
+    ("incomplete-fix", "v3.1.13", 0, False),
+    ("version-suffix", "v" + version + ".0", 0, False),
+    ("missing", None, 0, False),
+    ("inspection-error", "v" + version, 2, False),
+]
+for binary in ("sing-box", "xray"):
+    for name, installed, status, accepted in cases:
+        metadata = ("\tdep\tgithub.com/pion/dtls/v3\t" + installed + "\th1:fixture"
+                    if installed is not None else "\tdep\tgolang.org/x/net\tv0.64.0\th1:fixture")
+        env = {**os.environ, "binary": binary, "PROXY_DTLS_VERSION": version,
+               "DHCP_BUILDINFO": metadata, "DHCP_INSPECT_STATUS": str(status)}
+        command = fixture + guards[0] + "\nprintf 'DTLS guard continued\\n'\n"
+        result = subprocess.run(["bash", "-c", command], env=env,
+                                capture_output=True, text=True)
+        if (result.returncode == 0) != accepted:
+            raise SystemExit(f"FAIL: DTLS metadata control {binary}/{name}: {result.stderr}")
+print("DTLS linked module controls passed (12 cases)")
+
+guards = [line.strip().removesuffix(" \\") for line in text.splitlines()
+          if "go version -m" in line and "github.com/pion/transport/v5" in line]
+if len(guards) != 1:
+    raise SystemExit("FAIL: the shared DTLS transport linked-version guard is missing")
+for binary in ("sing-box", "xray"):
+    for name, installed, status, accepted in [
+        ("current", "v5.0.0", 0, True),
+        ("other", "v5.0.1", 0, False),
+        ("version-suffix", "v5.0.0.0", 0, False),
+        ("missing", None, 0, False),
+        ("inspection-error", "v5.0.0", 2, False),
+    ]:
+        metadata = ("\tdep\tgithub.com/pion/transport/v5\t" + installed + "\th1:fixture"
+                    if installed is not None else "\tdep\tgithub.com/pion/transport/v4\tv4.0.2\th1:fixture")
+        env = {**os.environ, "binary": binary,
+               "DHCP_BUILDINFO": metadata, "DHCP_INSPECT_STATUS": str(status)}
+        command = fixture + guards[0] + "\nprintf 'DTLS transport guard continued\\n'\n"
+        result = subprocess.run(["bash", "-c", command], env=env,
+                                capture_output=True, text=True)
+        if (result.returncode == 0) != accepted:
+            raise SystemExit(f"FAIL: DTLS transport metadata control {binary}/{name}: {result.stderr}")
+print("DTLS transport linked module controls passed (10 cases)")
 PY
 
 printf 'Proxy core source-build contract passed.\n'
