@@ -7,23 +7,23 @@
     "OPENCLAW_NODE_BOOKWORM_IMAGE": "docker.io/library/node:24-bookworm",
     "OPENCLAW_NODE_BOOKWORM_SLIM_IMAGE": "docker.io/library/node:24-bookworm-slim",
     "OPENCLAW_NPM_VERSION": "11.21.3",
-    "OPENCLAW_DOCKER_TOOLCHAIN_IMAGE": "docker.io/library/golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34",
+    "OPENCLAW_DOCKER_TOOLCHAIN_IMAGE": "docker.io/library/golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f",
     "OPENCLAW_DOCKER_CLI_SOURCE_REF": "c48360f51c53d2029ab6721ad4d012f9e14df846",
     "OPENCLAW_DOCKER_CLI_VERSION": "29.10.1",
     "OPENCLAW_DOCKER_COMPOSE_SOURCE_REF": "60046ef6022f64924562cb01806aaee0353ea5a1",
     "OPENCLAW_DOCKER_COMPOSE_VERSION": "5.8.1",
     "OPENCLAW_DOCKER_GRPC_VERSION": "1.85.0",
-    "OPENCLAW_DOCKER_CRYPTO_VERSION": "0.59.0",
+    "OPENCLAW_DOCKER_CRYPTO_VERSION": "0.60.0",
     "OPENCLAW_DOCKER_MOD_VERSION": "0.43.0",
-    "OPENCLAW_DOCKER_NET_VERSION": "0.63.0",
-    "OPENCLAW_DOCKER_OTEL_VERSION": "1.47.0"
+    "OPENCLAW_DOCKER_NET_VERSION": "0.64.0",
+    "OPENCLAW_DOCKER_OTEL_VERSION": "1.48.0"
   },
   "adm_zip": {
     "version": "0.6.1",
     "url": "https://registry.npmjs.org/adm-zip/-/adm-zip-0.6.1.tgz",
     "sha512": "5f0ae36bc9f1f5ee68d8dd66cb80ec28278aa5dae7002cabd70b5b3f1043806ccaccac84f6446d04503c99695d23e455943ec205935663fc10dbec9dc0e47a91"
   },
-  "test_daemon_image": "docker.io/library/docker:29-dind@sha256:fbbc96e0af32cdc190aff92ba97a1281a115351a723afe21af78879cc55126b0",
+  "test_daemon_image": "docker.io/library/docker:29-dind@sha256:637dfe00c0d4978768f4037864ecf8cb35f7a7ca6125f588fda21846f324141f",
   "test_sandbox_image": "docker.io/library/busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec",
   "npm_bundled": {
     "tar": {

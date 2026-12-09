@@ -7,13 +7,13 @@ mode="${1:-all}"
 tools_root=/tmp/release-factory-go-tools
 tools_out=/out
 [[ ! -e "$tools_root" && ! -e "$tools_out" ]] || { echo 'tool roots already exist' >&2; exit 1; }
-[[ "$(go env GOVERSION)" == go1.27.4 ]] || { echo 'unreviewed Go toolchain' >&2; exit 1; }
+[[ "$(go env GOVERSION)" == go1.27.5 ]] || { echo 'unreviewed Go toolchain' >&2; exit 1; }
 export GOTOOLCHAIN=local GOWORK=off CGO_ENABLED=0
 
 actionlint_version="${ACTIONLINT_VERSION:-1.7.12}"
 actionlint_sha="${ACTIONLINT_SOURCE_SHA256:-454800bd4f854592bcfe79b161f71d56e35940eb7016e48a26dd356adc9d400a}"
-gh_version="${GH_VERSION:-2.106.0}"
-gh_sha="${GH_SOURCE_SHA256:-ffbaa7f4ba49ca7755ad29c4c92ae28046a969c47476a2218e3ae30183f81346}"
+gh_version="${GH_VERSION:-2.106.1}"
+gh_sha="${GH_SOURCE_SHA256:-d466990f0fd150049e82d780b4144f950bc40c1e163945f42909a26d7a882544}"
 docker_version="${DOCKER_VERSION:-29.10.1}"
 docker_sha="${DOCKER_SOURCE_SHA256:-64701a1a4a2d3906f43809cd7b8636246e73432715d1fb279c35b18bca0e4b76}"
 buildx_version="${DOCKER_BUILDX_VERSION:-0.39.1}"
@@ -47,7 +47,7 @@ fetch_source() {
 record_binary() {
   local binary="$1" name="$2"
   go version -m "$binary" | tee "$tools_out/licenses/$name.buildinfo.txt"
-  grep -F 'go1.27.4' "$tools_out/licenses/$name.buildinfo.txt"
+  grep -F 'go1.27.5' "$tools_out/licenses/$name.buildinfo.txt"
 }
 
 if [[ "$mode" == all ]]; then
@@ -66,7 +66,7 @@ if [[ "$mode" == all ]]; then
   fetch_source gh cli/cli "$gh_version" "$gh_sha"
   cd "$tools_root/gh"
   grep -Fx 'module github.com/cli/cli/v2' go.mod
-  go mod edit -require=golang.org/x/net@v0.63.0 -require=golang.org/x/crypto@v0.59.0
+  go mod edit -require=golang.org/x/net@v0.64.0 -require=golang.org/x/crypto@v0.60.0
   go build -mod=mod -trimpath -ldflags="-s -w -X github.com/cli/cli/v2/internal/build.Version=$gh_version" \
     -o "$tools_out/bin/gh" ./cmd/gh
   go mod verify
@@ -75,15 +75,15 @@ if [[ "$mode" == all ]]; then
   "$tools_out/bin/gh" --version | grep -F "gh version $gh_version"
   install -m 0644 LICENSE "$tools_out/licenses/GITHUB_CLI_LICENSE"
   record_binary "$tools_out/bin/gh" gh
-  grep -Eq 'golang\.org/x/net[[:space:]]+v0\.63\.0([[:space:]]|$)' "$tools_out/licenses/gh.buildinfo.txt"
+  grep -Eq 'golang\.org/x/net[[:space:]]+v0\.64\.0([[:space:]]|$)' "$tools_out/licenses/gh.buildinfo.txt"
 
   fetch_source docker-cli docker/cli "$docker_version" "$docker_sha"
   cd "$tools_root/docker-cli"
   cp vendor.mod go.mod && cp vendor.sum go.sum
-  go mod edit -require=golang.org/x/net@v0.63.0 -require=golang.org/x/mod@v0.43.0 \
-    -require=golang.org/x/crypto@v0.59.0 -require=google.golang.org/grpc@v1.85.0 \
-    -require=go.opentelemetry.io/otel@v1.47.0 -require=go.opentelemetry.io/otel/sdk@v1.47.0 \
-    -require=go.opentelemetry.io/otel/trace@v1.47.0
+  go mod edit -require=golang.org/x/net@v0.64.0 -require=golang.org/x/mod@v0.43.0 \
+    -require=golang.org/x/crypto@v0.60.0 -require=google.golang.org/grpc@v1.85.0 \
+    -require=go.opentelemetry.io/otel@v1.48.0 -require=go.opentelemetry.io/otel/sdk@v1.48.0 \
+    -require=go.opentelemetry.io/otel/trace@v1.48.0
   go build -mod=mod -trimpath \
     -ldflags="-s -w -X github.com/docker/cli/cli/version.Version=$docker_version -X github.com/docker/cli/cli/version.GitCommit=v$docker_version" \
     -o "$tools_out/bin/docker" ./cmd/docker
@@ -95,8 +95,8 @@ if [[ "$mode" == all ]]; then
   install -m 0644 NOTICE "$tools_out/licenses/DOCKER_CLI_NOTICE"
   record_binary "$tools_out/bin/docker" docker
   for module in golang.org/x/net go.opentelemetry.io/otel/sdk go.opentelemetry.io/otel/trace; do
-    version=1.47.0
-    [[ "$module" != golang.org/x/net ]] || version=0.63.0
+    version=1.48.0
+    [[ "$module" != golang.org/x/net ]] || version=0.64.0
     grep -Eq "${module}[[:space:]]+v$version([[:space:]]|$)" "$tools_out/licenses/docker.buildinfo.txt"
   done
 fi
@@ -105,7 +105,7 @@ fetch_source buildx docker/buildx "$buildx_version" "$buildx_sha"
 cd "$tools_root/buildx"
 grep -Fx 'module github.com/docker/buildx' go.mod
 go mod edit -require=github.com/moby/go-archive@v0.3.3 -require=golang.org/x/mod@v0.43.0 \
-  -require=golang.org/x/net@v0.63.0 -require=golang.org/x/crypto@v0.59.0
+  -require=golang.org/x/net@v0.64.0 -require=golang.org/x/crypto@v0.60.0
 go build -mod=mod -trimpath \
   -ldflags="-s -w -X github.com/docker/buildx/version.Version=v$buildx_version -X github.com/docker/buildx/version.Revision=v$buildx_version -X github.com/docker/buildx/version.Package=github.com/docker/buildx" \
   -o "$tools_out/cli-plugins/docker-buildx" ./cmd/buildx
@@ -120,7 +120,7 @@ fetch_source compose docker/compose "$compose_version" "$compose_sha"
 cd "$tools_root/compose"
 grep -Fx 'module github.com/docker/compose/v5' go.mod
 go mod edit -require="github.com/docker/buildx@v$buildx_version" -require=github.com/moby/go-archive@v0.3.3 \
-  -require=golang.org/x/net@v0.63.0 -require=golang.org/x/mod@v0.43.0 -require=golang.org/x/crypto@v0.59.0
+  -require=golang.org/x/net@v0.64.0 -require=golang.org/x/mod@v0.43.0 -require=golang.org/x/crypto@v0.60.0
 go build -mod=mod -trimpath -ldflags="-s -w -X github.com/docker/compose/v5/internal.Version=v$compose_version" \
   -o "$tools_out/cli-plugins/docker-compose" ./cmd
 go mod verify
@@ -131,8 +131,8 @@ install -m 0644 NOTICE "$tools_out/licenses/DOCKER_COMPOSE_NOTICE"
 record_binary "$tools_out/cli-plugins/docker-compose" compose
 
 for tool in buildx compose; do
-  grep -Eq 'golang\.org/x/net[[:space:]]+v0\.63\.0([[:space:]]|$)' "$tools_out/licenses/$tool.buildinfo.txt"
-  grep -Eq 'golang\.org/x/crypto[[:space:]]+v0\.59\.0([[:space:]]|$)' "$tools_out/licenses/$tool.buildinfo.txt"
+  grep -Eq 'golang\.org/x/net[[:space:]]+v0\.64\.0([[:space:]]|$)' "$tools_out/licenses/$tool.buildinfo.txt"
+  grep -Eq 'golang\.org/x/crypto[[:space:]]+v0\.60\.0([[:space:]]|$)' "$tools_out/licenses/$tool.buildinfo.txt"
 done
 for component in BUILDX COMPOSE; do
   inventory="$tools_out/licenses/DOCKER_${component}_GO_PACKAGES.txt"
