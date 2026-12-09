@@ -6,7 +6,7 @@ FROM ${GO_TOOLS_IMAGE} AS docker-plugins
 COPY gemini-skill-browser-builder/image/runtime/build-workstation-go-tools.sh /tmp/build-workstation-go-tools.sh
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    bash /tmp/build-workstation-go-tools.sh plugins
+    bash /tmp/build-workstation-go-tools.sh all
 
 FROM ${NODE_IMAGE} AS node-runtime
 FROM ${BASE_IMAGE} AS nginx-module
@@ -56,9 +56,11 @@ RUN apt-get update \
     && node --version \
     && rm -rf /var/lib/apt/lists/*
 
+COPY --from=docker-plugins /out/bin/docker /usr/local/bin/docker
 COPY --from=docker-plugins /out/cli-plugins/ /usr/libexec/docker/cli-plugins/
 COPY --from=docker-plugins /out/licenses/ /usr/share/doc/release-factory-go-tools/
-RUN docker buildx version | grep -F 'github.com/docker/buildx v0.39.1 ' \
+RUN docker --version | grep -F 'Docker version 29.10.1,' \
+    && docker buildx version | grep -F 'github.com/docker/buildx v0.39.1 ' \
     && docker compose version | grep -F 'Docker Compose version v5.8.1'
 
 RUN --mount=type=bind,source=gemini-skill-browser-builder/configs/components.json,target=/tmp/browser-components.json \
