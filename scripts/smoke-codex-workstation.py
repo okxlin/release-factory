@@ -8,11 +8,34 @@ import time
 import uuid
 
 
-def docker(*args, check=True):
-    result = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=180)
+def docker(*args, check=True, timeout=180):
+    result = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout)
     if check and result.returncode:
         raise RuntimeError(result.stderr or result.stdout)
     return result
+
+
+def wait_for_paseo(name):
+    """Wait for Paseo's Supervisor state to become RUNNING."""
+    deadline = time.monotonic() + 90
+    last_status = "no status received"
+    while (remaining := deadline - time.monotonic()) > 0:
+        try:
+            result = docker("exec", name, "supervisorctl", "status", "paseo",
+                            check=False, timeout=min(10, remaining))
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError(f"Paseo supervisor query timed out; last status: {last_status}") from error
+        last_status = (result.stdout + result.stderr).strip() or "no status received"
+        lines = result.stdout.strip().splitlines()
+        fields = lines[0].split() if len(lines) == 1 else []
+        if result.returncode or len(fields) < 2 or fields[0] != "paseo":
+            raise RuntimeError(f"Paseo supervisor query failed (exit {result.returncode}): {last_status}")
+        if fields[1] == "RUNNING":
+            return
+        if fields[1] != "STARTING":
+            raise RuntimeError(f"Paseo supervisor did not start: {last_status}")
+        time.sleep(min(2, max(0, deadline - time.monotonic())))
+    raise RuntimeError(f"Paseo supervisor did not become RUNNING within 90 seconds; last status: {last_status}")
 
 
 def main(image):
@@ -36,6 +59,7 @@ def main(image):
     def ready(name):
         for _ in range(45):
             if docker("exec", name, "healthcheck.sh", check=False).returncode == 0:
+                wait_for_paseo(name)
                 return
             state = json.loads(docker("inspect", name).stdout)[0]["State"]
             if not state["Running"]:
