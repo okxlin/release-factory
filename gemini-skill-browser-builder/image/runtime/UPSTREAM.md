@@ -58,6 +58,23 @@ Its existing dependencies are updated here without adding another runtime librar
   the reviewed tar bundle.
   https://registry.npmjs.org/express/5.3.0
   https://registry.npmjs.org/graceful-fs/4.2.12
+- The 2026-12-16 refresh pins Puppeteer Core 26.2.0. The official 26.0
+  changelog synchronizes package versions; 26.1 and 26.2 roll Chromium and the
+  browser helper. Node >= 22.12, ESM, `connect`, `launch` and `Browser.connected`
+  retain the application's existing contract. Stealth wrapping and native sharp
+  PNG processing are checked with the locked production packages; CDP, desktop
+  authentication and profile persistence remain required image smoke gates.
+  https://github.com/puppeteer/puppeteer/releases/tag/puppeteer-v26.0.0
+  https://github.com/puppeteer/puppeteer/releases/tag/puppeteer-v26.2.0
+  The lock also refreshes Hono 4.13.27, node-server 2.1.13, qs 6.17.2,
+  ws 8.23.2 and express-rate-limit 8.7.6 within their declared ranges. Their
+  existing MIT/BSD licenses and supported Node requirements remain compatible.
+  https://registry.npmjs.org/hono/4.13.27
+  https://registry.npmjs.org/@hono/node-server/2.1.13
+  https://registry.npmjs.org/express-rate-limit/8.7.6
+  LinuxServer's existing pip pin advances to 26.3.1 with its verified PyPI wheel
+  SHA-256, MIT license and Python >= 3.10 requirement.
+  https://pypi.org/project/pip/26.3.1/
 - Node 24 LTS is selected because Node 20 ended maintenance on 2026-04-30.
   https://github.com/nodejs/Release/blob/main/schedule.json
 
@@ -82,7 +99,9 @@ At reviewed application commit `31ea00dd10ca624014cc910b2b19d3468222fdc7`,
 `src/daemon/engine.js` constructs launch options locally and both browser entry
 points initialize stealth without caller-supplied preference objects. This does
 not establish safety for arbitrary plugin preferences or future source changes.
-Recheck the finding by 2026-12-15 or when the source ref/plugin configuration changes.
+The 2026-12-16 review confirms the same source and plugin call sites; the current
+production audit reports no high, critical or low findings and the five existing
+moderate nodes through Glob/rimraf. Recheck when the source or plugin configuration changes.
 The production audit threshold remains unchanged.
 
 LinuxServer's Nginx fallback is pinned in `configs/components.json`. Nginx
