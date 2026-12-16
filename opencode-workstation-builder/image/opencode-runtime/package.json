@@ -4,7 +4,7 @@
   "private": true,
   "config": {
     "dcpPackage": "@tarquinen/opencode-dcp@3.2.2",
-    "dcpSerovalVersion": "1.6.11",
+    "dcpSerovalVersion": "1.9.4",
     "dcpTomlVersion": "5.0.1",
     "dcpZodVersion": "4.6.7",
     "dcpBabelVersion": "7.29.13",

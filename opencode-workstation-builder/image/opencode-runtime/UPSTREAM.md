@@ -3,7 +3,7 @@
 This image bundles the Linux runtime artifacts of OpenCode 1.19.6, released at
 https://github.com/anomalyco/opencode/releases/tag/v1.19.6 from source commit
 `f4e363c8295fa90a03dddc451882fffe8fbce357`.
-This remains the stable V1 npm `latest` baseline as of 2026-12-09; GitHub's
+This remains the stable V1 npm `latest` baseline as of 2026-12-16; GitHub's
 latest release is V2, which has a different plugin contract.
 
 The package lock pins the platform packages and their npm integrity values.
@@ -20,15 +20,26 @@ DCP is installed in the user's configuration/cache when enabled; its AGPL-3.0-or
 license and source are available at
 https://github.com/Tarquinen/opencode-dynamic-context-pruning.
 
-The default DCP cache pins `seroval` to 1.6.11, `toml` to 5.0.1,
+The default DCP cache pins `seroval` to 1.9.4, `toml` to 5.0.1,
 `zod` to 4.6.7, Babel core to 7.29.13 and `cross-spawn` to 7.1.2 (all MIT)
 through npm overrides.
 These retain the reviewed serializer, TOML parser and Zod security policy for
 the updated DCP release, and keep its TUI compiler on Babel 7.
-Seroval 1.6.11 also fixes typed-array constructor injection and RegExp-source
+Seroval 1.6.11 fixed typed-array constructor injection and RegExp-source
 script injection while retaining the existing serializer API:
 https://github.com/advisories/GHSA-f86p-h4j2-7qgj
 https://github.com/advisories/GHSA-9wx9-5pv9-3349
+The 2026-12-16 refresh advances the existing Seroval override to 1.9.4 (MIT,
+Node >= 20, with no runtime dependencies). Its 1.9 migration changes typed-array
+JSON nodes and removes the `v` validator export. DCP's distributed backend uses
+`JSON.stringify` for persisted state and does not import Seroval; its five TSX
+files compile through OpenTUI's universal renderer without the removed export.
+The real default cache resolves only Seroval 1.9.4. Solid's `Serializer.write`
+and its existing Headers plugin also pass a generated hydration round trip.
+This does not establish compatibility for previously stored Seroval JSON or
+custom plugins. The upgrade includes thenable rejection and binary-work limits.
+https://github.com/lxsmnsyc/seroval/releases/tag/seroval%401.9.0
+https://github.com/lxsmnsyc/seroval/releases/tag/seroval%401.9.4
 Babel's sourceMappingURL arbitrary-file-read advisory is fixed without changing
 the compiler major:
 https://github.com/advisories/GHSA-4x5r-pxfx-6jf8
