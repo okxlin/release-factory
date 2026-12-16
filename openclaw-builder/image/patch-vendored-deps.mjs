@@ -81,7 +81,7 @@ export async function patchNpmBundles(root, pins) {
 
 export function prepareNpmTar(directory, version) {
   assert.equal(fs.realpathSync(directory), directory, 'unexpected npm tar dependency path');
-  assert.equal(version, '8.1.5', 'unreviewed npm tar compatibility target');
+  assert.equal(version, '8.1.9', 'unreviewed npm tar compatibility target');
   const file = path.join(directory, 'package.json');
   assert.equal(fs.realpathSync(file), file, 'unexpected npm tar manifest path');
   const original = fs.readFileSync(file, 'utf8');
@@ -917,7 +917,7 @@ export function patchCacheSemantics(directory) {
 }
 
 export function patchMcpHttpFetch(root) {
-  // Reviewed v2026.11.3 and v2026.11.6 wrap the SDK's manual fetch with a redirect loop.
+  // Reviewed v2026.11.3, v2026.11.6 and v2026.12.12 wrap manual fetch with a redirect loop.
   // Reuse its OAuth policy so a tool's POST body stays on the resource origin.
   const file = path.join(fs.realpathSync(root), 'src/agents/mcp-http-fetch.ts');
   assert.equal(fs.realpathSync(file), file, 'unexpected MCP HTTP fetch source path');
@@ -929,6 +929,8 @@ export function patchMcpHttpFetch(root) {
       'e88a9f6501cf5897289a8141e32b4a0ea096e35bf70dd6ed73a73820e0ebf7bd'],
     ['12bb94f5831176e608650ab8ccb56ee024216065eadefa4a6df43b8f4d4c56b9',
       '859f813f697bf09ae785bced98445237df41581ebb86ed443fadcc179e5a9db6'],
+    ['9df04d86c6dd46b40dea7cc67396798a97c5591decbb9e1b9960479755002f55',
+      'a1aa927295f7dc59cf9f2049e9ba24c706fed5934726f9e769eaac5ee55d0dc2'],
   ]);
   const sha256 = value => createHash('sha256').update(value).digest('hex');
   const sourceHash = sha256(source);

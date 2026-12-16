@@ -12,7 +12,7 @@ import { patchMcpHttpFetch } from '../openclaw-builder/image/patch-vendored-deps
 const fixtureRoot = new URL('../openclaw-builder/fixtures/mcp-http-fetch/', import.meta.url);
 const manifest = JSON.parse(fs.readFileSync(new URL('sources.json', fixtureRoot)));
 assert.equal(manifest.schema_version, 1);
-assert.deepEqual(manifest.fixtures.map(fixture => fixture.release), ['v2026.11.3', 'v2026.11.6']);
+assert.deepEqual(manifest.fixtures.map(fixture => fixture.release), ['v2026.11.3', 'v2026.11.6', 'v2026.12.12']);
 
 function copyReviewedSources(root, fixture) {
   assert.match(fixture.release, /^v\d{4}\.\d+\.\d+$/);
@@ -63,6 +63,13 @@ const fixtureModules = {
   `,
   'src/infra/net/fetch-request-authority.js':
     'export const captureGuardedFetchRequestAuthority = () => undefined;\n',
+  'src/infra/net/fetch-policy-dispatcher.js': `
+    export const createPolicyDispatcherWithoutPinnedDns = () => {
+      throw new Error('unexpected policy dispatcher in MCP fixture');
+    };
+  `,
+  'src/infra/net/outbound-http-body-metrics.js':
+    'export const withOutboundHttpFamily = (_family, invoke) => invoke();\n',
   'src/infra/net/guarded-body-stream.js': `
     export const responseWithAbortSignal = response => response;
     export function wrapGuardedBodyStream({body, cleanup}) {
@@ -96,7 +103,10 @@ const fixtureModules = {
   `,
   'src/agents/provider-runtime-lifecycle.js':
     'export const setProviderTransportDispatcherPoolActive = active => { globalThis.mcpFixtureProviderPool.active = active; };\n',
-  'src/infra/net/proxy-env.js': 'export const shouldUseEnvHttpProxyForUrl = () => false;\n',
+  'src/infra/net/proxy-env.js': `
+    export const shouldUseEnvHttpProxyForUrl = () => false;
+    export const resolveEnvHttpProxyUrl = () => undefined;
+  `,
   'src/infra/net/runtime-fetch.js': `
     export const isMockedFetch = () => false;
     export const fetchWithRuntimeDispatcher = () => { throw new Error('unexpected runtime dispatcher'); };
@@ -158,6 +168,8 @@ async function exerciseBodyRedirects() {
   const apis = {sdk, client: await import('tested-client')};
   const mode = process.argv[2];
   assert.ok(['native', 'replay', 'reject'].includes(mode));
+  const dedicatedConnection = process.argv[3] === 'dedicated';
+  const authorizations = [];
   const configurations = new Map();
   const streams = new Map();
   const trustedRequests = [];
@@ -248,7 +260,10 @@ async function exerciseBodyRedirects() {
             configurations.set(id, {transport: transportKind, destination, status});
             const url = new URL(trustedOrigin + '/' + transportKind + '/' + id);
             const fetch = mode === 'native' ? globalThis.fetch :
-              buildMcpHttpFetch({resourceUrl: url.toString(), timeoutMs: 10000});
+              buildMcpHttpFetch({resourceUrl: url.toString(), timeoutMs: 10000,
+                ...(dedicatedConnection ? {dedicatedConnection: true,
+                  observeAuthorization: value => authorizations.push(value)} : {}),
+              });
             const options = {
               fetch,
               eventSourceInit: {fetch},
@@ -309,7 +324,7 @@ async function exerciseBodyRedirects() {
     if (mode !== 'native') {
       assert.ok(globalThis.mcpFixtureGuardChecks.length > counter,
         'MCP custom fetch did not execute the real per-hop SSRF guard');
-      const guarded = buildMcpHttpFetch({resourceUrl: trustedOrigin});
+      const guarded = buildMcpHttpFetch({resourceUrl: trustedOrigin, dedicatedConnection});
       await assert.rejects(guarded('http://blocked.invalid/'), /blocked.invalid/);
       assert.equal(globalThis.mcpFixtureGuardChecks.at(-1), 'blocked.invalid');
       const provider = globalThis.mcpFixtureProviderPool;
@@ -321,7 +336,12 @@ async function exerciseBodyRedirects() {
         assert.equal(provider.closed, 1);
         assert.equal(provider.active, false);
         console.log('Verified actual MCP provider guard and dispatcher lifecycle');
-      } else assert.equal(provider, undefined, 'legacy MCP fetch unexpectedly used a provider pool');
+      } else assert.equal(provider, undefined, 'unpooled MCP fetch unexpectedly used a provider pool');
+      if (dedicatedConnection) {
+        assert.ok(authorizations.length > counter, 'MCP fetch did not observe Authorization');
+        assert.ok(authorizations.every(value => value === 'Bearer fixture-access'));
+        console.log('Verified actual MCP dedicated connection and Authorization observation');
+      }
     }
     console.log('Verified actual MCP Client.callTool body redirects: ' + mode);
   } finally {
@@ -330,8 +350,9 @@ async function exerciseBodyRedirects() {
   }
 }
 
-function runFixture(root, mode, fixture) {
-  const provider = fixture.sources['src/agents/provider-transport-dispatcher-pool.ts'] ? 'provider' : 'legacy';
+function runFixture(root, mode, fixture, dedicatedConnection = false) {
+  const provider = dedicatedConnection ? 'dedicated' :
+    fixture.sources['src/agents/provider-transport-dispatcher-pool.ts'] ? 'provider' : 'legacy';
   return spawnSync(process.execPath, [path.join(root, 'experiment.mjs'), mode, provider], {
     encoding: 'utf8', timeout: 45000,
     env: {...process.env, OPENCLAW_PROXY_ACTIVE: '', OPENCLAW_DEBUG_PROXY_ENABLED: ''},
@@ -372,6 +393,13 @@ test('blocks private tool body replay through actual OpenClaw HTTP/SSE fetch (' 
     assert.equal(replay.status, 0, replay.stderr || replay.stdout);
     assert.match(replay.stdout, /Verified actual MCP Client.callTool body redirects: replay/);
     reportFixture(replay);
+    if (fixture.release === 'v2026.12.12') {
+      const dedicatedReplay = runFixture(root, 'replay', fixture, true);
+      assert.equal(dedicatedReplay.error, undefined, dedicatedReplay.error?.message);
+      assert.equal(dedicatedReplay.status, 0, dedicatedReplay.stderr || dedicatedReplay.stdout);
+      assert.match(dedicatedReplay.stdout, /Verified actual MCP dedicated connection and Authorization observation/);
+      reportFixture(dedicatedReplay);
+    }
 
     const file = path.join(root, 'src/agents/mcp-http-fetch.ts');
     const original = fs.readFileSync(file);
@@ -397,6 +425,14 @@ test('blocks private tool body replay through actual OpenClaw HTTP/SSE fetch (' 
     assert.equal(hardened.error, undefined, hardened.error?.message);
     assert.equal(hardened.status, 0, hardened.stderr || hardened.stdout);
     assert.match(hardened.stdout, /Verified actual MCP Client.callTool body redirects: reject/);
+    if (fixture.release === 'v2026.12.12') {
+      const dedicated = runFixture(root, 'reject', fixture, true);
+      assert.equal(dedicated.error, undefined, dedicated.error?.message);
+      assert.equal(dedicated.status, 0, dedicated.stderr || dedicated.stdout);
+      assert.match(dedicated.stdout, /Verified actual MCP dedicated connection and Authorization observation/);
+      assert.match(dedicated.stdout, /Verified actual MCP Client.callTool body redirects: reject/);
+      reportFixture(dedicated);
+    }
   } finally {
     fs.rmSync(root, {recursive: true});
   }

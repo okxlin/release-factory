@@ -11,7 +11,7 @@ const names = ['qs', 'body-parser', 'dompurify', 'undici', 'joi'];
 const run = (source, ...arguments_) => spawnSync(process.execPath, ['--input-type=module', '-e', source, ...arguments_],
   {encoding: 'utf8', timeout: 15000});
 
-test('accepts the actual v2026.11.10 qs package and still rejects unreviewed versions', {timeout: 120000}, async () => {
+test('upgrades the actual v2026.12.12 qs package and still rejects unreviewed versions', {timeout: 120000}, async () => {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'openclaw-current-qs-'));
   try {
     fs.writeFileSync(path.join(temporary, 'package.json'), JSON.stringify({private: true,
@@ -24,15 +24,16 @@ test('accepts the actual v2026.11.10 qs package and still rejects unreviewed ver
     fs.mkdirSync(path.dirname(directory), {recursive: true});
     fs.renameSync(original, directory);
     fs.symlinkSync(path.relative(root, directory), original);
-    const preserved = ['package.json', 'lib/index.js'].map(relative =>
-      [relative, fs.readFileSync(path.join(directory, relative))]);
     const receipt = await patchRuntimePackages(root, {qs: pins.qs});
     assert.equal(receipt.length, 1);
-    assert.equal(receipt[0].version, '6.17.1');
+    assert.equal(receipt[0].version, '6.17.2');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(directory, 'package.json'))).version, '6.17.2');
     assert.equal(fs.readlinkSync(original), path.relative(root, directory));
-    for (const [relative, bytes] of preserved) assert.deepEqual(fs.readFileSync(path.join(directory, relative)), bytes,
-      'current reviewed qs package was rewritten or downgraded');
+    const preserved = ['package.json', 'lib/index.js'].map(relative =>
+      [relative, fs.readFileSync(path.join(directory, relative))]);
     await patchRuntimePackages(root, {qs: pins.qs});
+    for (const [relative, bytes] of preserved) assert.deepEqual(fs.readFileSync(path.join(directory, relative)), bytes,
+      'already upgraded qs package was rewritten');
     const packageFile = path.join(directory, 'package.json');
     const metadata = JSON.parse(fs.readFileSync(packageFile));
     metadata.version = '6.99.99';
@@ -748,7 +749,7 @@ test('repairs XML stop-node parsing with its required peers and preserves mailau
     await patchRuntimePackages(root, selected);
     const packageFile = path.join(directories['fast-xml-parser'], 'package.json');
     const originalPackage = fs.readFileSync(packageFile);
-    fs.writeFileSync(packageFile, JSON.stringify({...JSON.parse(originalPackage), version: '5.12.1'}));
+    fs.writeFileSync(packageFile, JSON.stringify({...JSON.parse(originalPackage), version: '5.99.99'}));
     await assert.rejects(patchRuntimePackages(root, selected), /unreviewed fast-xml-parser version/);
     fs.writeFileSync(packageFile, originalPackage);
   } finally {
