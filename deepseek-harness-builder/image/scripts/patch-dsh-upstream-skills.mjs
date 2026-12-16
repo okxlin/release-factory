@@ -7,7 +7,8 @@ import { pathToFileURL } from 'node:url'
 
 const packageName = '@deepseek-ai/dsh-upstream-skills'
 const originalHash = 'de91ce00085093c27635e80dfd5b4be82a51714a0d1819fd9fd947ae6a41906f'
-const migratedHash = 'ac9c556108b93eb8a0a6db77cede4ec40e027c85fe628dcdd8bbefc6697b34b2'
+const previousMigratedHash = 'ac9c556108b93eb8a0a6db77cede4ec40e027c85fe628dcdd8bbefc6697b34b2'
+const migratedHash = '35d61b379679f55ffae032f09c410a70037356085938fbb437aed9525b550e14'
 const originalHarnessHash = 'bc3b96e2a605fb24595c757d137d1abcb26dbd38d5a24fc7edb20fa33d4f260e'
 const migratedHarnessHash = 'd6e1ff7320cfddbbb86c044f3b721919da66506282871ab028128ce0ed8d3b42'
 const sha256 = source => createHash('sha256').update(source).digest('hex')
@@ -19,7 +20,7 @@ const migratedFunction = `export async function readArchive(archive: Readable, s
   // Loaded at the first download: the experimental Web preview's browser worker cannot evaluate node-tar, and the Service loads there.
   const { entries } = await import('tar')
   // tar 8 reads entry bodies through its async iterator, before advancing to the next entry.
-  // https://github.com/isaacs/node-tar/tree/v8.1.5#list-the-entries
+  // https://github.com/isaacs/node-tar/tree/v8.1.9#list-the-entries
   try {
     for await (const entry of entries(archive, { strict: true })) {
       const segments = entry.path.replace(/\\/$/u, '').split('/')
@@ -70,12 +71,14 @@ export async function patchUpstreamSkills(root) {
   const harness = await readFile(harnessPath, 'utf8')
   if (manifest.name !== packageName) throw new Error(`unexpected upstream-skills package: ${manifest.name}`)
   const tarVersion = manifest.dependencies?.tar
-  if (tarVersion === '8.1.5' && sha256(source) === migratedHash && sha256(harness) === migratedHarnessHash) {
+  if (tarVersion === '8.1.9' && sha256(source) === migratedHash && sha256(harness) === migratedHarnessHash) {
     return 'already patched'
   }
   const originalSource = tarVersion === '^7.5.22' && sha256(source) === originalHash
-  const migratedSource = tarVersion === '8.1.5' && sha256(source) === migratedHash
-  if ((!originalSource && !migratedSource) || sha256(harness) !== originalHarnessHash) {
+  const previousSource = tarVersion === '8.1.5' && sha256(source) === previousMigratedHash
+  const migratedSource = tarVersion === '8.1.9' && sha256(source) === migratedHash
+  if ((!originalSource && !previousSource && !migratedSource)
+      || ![originalHarnessHash, migratedHarnessHash].includes(sha256(harness))) {
     throw new Error(`unreviewed upstream-skills archive source or tar dependency: ${tarVersion}`)
   }
   const start = source.indexOf('export async function readArchive(')
@@ -86,11 +89,11 @@ export async function patchUpstreamSkills(root) {
     'blocks.push(Buffer.from(header.block), content, Buffer.alloc(')
   if (sha256(patched) !== migratedHash) throw new Error('upstream-skills migration did not match the reviewed source')
   if (sha256(patchedHarness) !== migratedHarnessHash) throw new Error('upstream-skills fixture did not match the reviewed source')
-  manifest.dependencies.tar = '8.1.5'
+  manifest.dependencies.tar = '8.1.9'
   await writeFile(archivePath, patched, 'utf8')
   await writeFile(harnessPath, patchedHarness, 'utf8')
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
-  return 'migrated to tar 8.1.5'
+  return 'migrated to tar 8.1.9'
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
