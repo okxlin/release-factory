@@ -46,6 +46,7 @@ ARG PROXY_X_NET_VERSION=0.65.0
 ARG PROXY_X_TEXT_VERSION=0.45.0
 ARG PROXY_X_MOD_VERSION=0.44.0
 ARG PROXY_GRPC_VERSION=1.85.0
+# All three proxy builds share this pin; retain the resolver's argument name.
 ARG MIHOMO_COMPRESS_VERSION=1.20.4
 ARG SING_BOX_GO_JOSE_VERSION=4.1.9
 # DHCP has no stable tags; pin the reviewed fix separately from the resolver.
@@ -306,6 +307,7 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
     && sing_box_ldflags="$(cat /tmp/proxy-build/sing-box/release/LDFLAGS)" \
     && (cd /tmp/proxy-build/sing-box \
         && go mod edit \
+            -require="github.com/klauspost/compress@v${MIHOMO_COMPRESS_VERSION}" \
             -require="github.com/pion/dtls/v3@v${PROXY_DTLS_VERSION}" \
             -require="github.com/go-jose/go-jose/v4@v${SING_BOX_GO_JOSE_VERSION}" \
             -require="github.com/insomniacslk/dhcp@v${PROXY_DHCP_VERSION}" \
@@ -320,6 +322,7 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
             -o /tmp/proxy-build/sing-box-bin ./cmd/sing-box) \
     && (cd /tmp/proxy-build/xray \
         && go mod edit \
+            -require="github.com/klauspost/compress@v${MIHOMO_COMPRESS_VERSION}" \
             -require="github.com/pion/dtls/v3@v${PROXY_DTLS_VERSION}" \
             -require="golang.org/x/crypto@v${PROXY_X_CRYPTO_VERSION}" \
             -require="golang.org/x/net@v${PROXY_X_NET_VERSION}" \
@@ -338,6 +341,8 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
             "/usr/share/doc/release-factory-go-tools/x-${module%@*}.LICENSE" \
             && test -s "/usr/share/doc/release-factory-go-tools/x-${module%@*}.LICENSE" || exit 1; \
     done \
+    && install -Dm 0644 "${GOMODCACHE}/github.com/klauspost/compress@v${MIHOMO_COMPRESS_VERSION}/LICENSE" /usr/share/doc/release-factory-go-tools/compress.LICENSE \
+    && test -s /usr/share/doc/release-factory-go-tools/compress.LICENSE \
     && install -Dm 0644 "${GOMODCACHE}/github.com/insomniacslk/dhcp@v${PROXY_DHCP_VERSION}/LICENSE" /usr/share/doc/release-factory-go-tools/dhcp.LICENSE \
     && test -s /usr/share/doc/release-factory-go-tools/dhcp.LICENSE \
     && install -Dm 0644 "${GOMODCACHE}/github.com/pion/dtls/v3@v${PROXY_DTLS_VERSION}/LICENSE" /usr/share/doc/release-factory-go-tools/dtls.LICENSE \
@@ -347,6 +352,7 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
     && install -m 0755 /tmp/proxy-build/xray-bin /usr/local/bin/xray \
     && ln -sf /usr/local/bin/mihomo /usr/local/bin/clash-meta \
     && for binary in mihomo sing-box xray; do \
+        go version -m "/usr/local/bin/${binary}" | grep -Fq $'\tdep\tgithub.com/klauspost/compress\tv'"${MIHOMO_COMPRESS_VERSION}"$'\t' || { echo "${binary} has an unexpected compress version" >&2; exit 1; }; \
         go version -m "/usr/local/bin/${binary}" | grep -Fq $'\tdep\tgolang.org/x/crypto\tv'"${PROXY_X_CRYPTO_VERSION}" || { echo "${binary} has an unexpected x/crypto version" >&2; exit 1; }; \
         go version -m "/usr/local/bin/${binary}" | grep -Fq $'\tdep\tgolang.org/x/net\tv'"${PROXY_X_NET_VERSION}" || { echo "${binary} has an unexpected x/net version" >&2; exit 1; }; \
         go version -m "/usr/local/bin/${binary}" | grep -Fq $'\tdep\tgolang.org/x/text\tv'"${PROXY_X_TEXT_VERSION}" || { echo "${binary} has an unexpected x/text version" >&2; exit 1; }; \
@@ -361,7 +367,6 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
     done \
     && go version -m /usr/local/bin/sing-box | grep -Fq $'\tdep\tgolang.org/x/mod\tv'"${PROXY_X_MOD_VERSION}" \
     && go version -m /usr/local/bin/sing-box | grep -Fq $'\tdep\tgithub.com/go-jose/go-jose/v4\tv'"${SING_BOX_GO_JOSE_VERSION}"$'\t' \
-    && go version -m /usr/local/bin/mihomo | grep -Fq $'\tdep\tgithub.com/klauspost/compress\tv'"${MIHOMO_COMPRESS_VERSION}" \
     && mihomo_output="$(/usr/local/bin/mihomo -v)" \
     && grep -Fq "Mihomo Meta ${mihomo_version}" <<<"${mihomo_output}" \
     && sing_box_output="$(/usr/local/bin/sing-box version)" \
