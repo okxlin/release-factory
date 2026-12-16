@@ -59,7 +59,7 @@ RUN apt-get update \
 COPY --from=docker-plugins /out/bin/docker /usr/local/bin/docker
 COPY --from=docker-plugins /out/cli-plugins/ /usr/libexec/docker/cli-plugins/
 COPY --from=docker-plugins /out/licenses/ /usr/share/doc/release-factory-go-tools/
-RUN docker --version | grep -F 'Docker version 29.10.1,' \
+RUN docker --version | grep -F 'Docker version 29.10.2,' \
     && docker buildx version | grep -F 'github.com/docker/buildx v0.39.1 ' \
     && docker compose version | grep -F 'Docker Compose version v5.8.1'
 
