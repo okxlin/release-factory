@@ -111,8 +111,9 @@ import { mkdir, readFile, rm } from 'node:fs/promises'
 
 const require = createRequire('/opt/dsh/node_modules/.pnpm/anchor.js')
 const load = async name => import(pathToFileURL(require.resolve(name)).href)
-const [cordis, sessionProjection, sandboxLocal, sandboxPolicy, subprocessLocal, bashSandbox] = await Promise.all([
+const [cordis, sessionDataPersisted, sessionProjection, sandboxLocal, sandboxPolicy, subprocessLocal, bashSandbox] = await Promise.all([
   load('@deepseek-ai/cordis'),
+  load('@deepseek-ai/dsh-session-data-persisted'),
   load('@deepseek-ai/dsh-session-projection'),
   load('@deepseek-ai/dsh-sandbox-local'),
   load('@deepseek-ai/dsh-sandbox-policy'),
@@ -130,6 +131,7 @@ await mkdir(outside, { recursive: true })
 const ctx = new cordis.Context()
 try {
   await ctx.plugin(sandboxLocal.LocalSandboxProvider, {})
+  await ctx.plugin(sessionDataPersisted.default)
   await ctx.plugin(sessionProjection.default)
   await ctx.plugin(sandboxPolicy.SandboxPolicyService, {
     mode: 'workspace-write',
@@ -140,6 +142,10 @@ try {
     cwd: workspace,
     timeoutMs: 30_000,
   })
+
+  for (const service of ['sessionData', 'sessionProjections', 'sandboxPolicy', 'shell']) {
+    assert.ok(ctx[service], `required sandbox service unavailable: ${service}`)
+  }
 
   const wrap = await ctx.sandbox.confine(['true'], {
     mode: 'workspace-write',

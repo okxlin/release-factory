@@ -85,6 +85,8 @@ require_text 'golang.org/x/text@v${PROXY_X_TEXT_VERSION}'
 require_text 'golang.org/x/mod@v${PROXY_X_MOD_VERSION}'
 require_text 'google.golang.org/grpc@v${PROXY_GRPC_VERSION}'
 require_text 'github.com/klauspost/compress@v${MIHOMO_COMPRESS_VERSION}'
+require_text '${GOMODCACHE}/github.com/klauspost/compress@v${MIHOMO_COMPRESS_VERSION}/LICENSE'
+require_text 'test -s /usr/share/doc/release-factory-go-tools/compress.LICENSE'
 require_text 'github.com/go-jose/go-jose/v4@v${SING_BOX_GO_JOSE_VERSION}'
 require_text 'github.com/insomniacslk/dhcp@v${PROXY_DHCP_VERSION}'
 require_text '${GOMODCACHE}/github.com/insomniacslk/dhcp@v${PROXY_DHCP_VERSION}/LICENSE'
@@ -97,7 +99,7 @@ require_text '${GOMODCACHE}/github.com/pion/transport/v5@v5.0.0/LICENSE'
 require_text 'test -s /usr/share/doc/release-factory-go-tools/dtls-transport.LICENSE'
 require_text 'for binary in mihomo sing-box; do'
 require_text 'go version -m /usr/local/bin/sing-box'
-require_text 'go version -m /usr/local/bin/mihomo'
+require_text 'for binary in mihomo sing-box xray; do'
 require_text 'go version -m "/usr/local/bin/${binary}"'
 require_text 'Mihomo Meta ${mihomo_version}'
 require_text 'sing-box version ${sing_box_version}'
@@ -115,6 +117,47 @@ import sys
 from pathlib import Path
 
 text = Path(sys.argv[1]).read_text(encoding="utf-8")
+pin = re.search(r"^ARG MIHOMO_COMPRESS_VERSION=(\S+)$", text, re.MULTILINE)
+if pin is None:
+    raise SystemExit("FAIL: compress pin is missing")
+version = pin.group(1)
+override = '-require="github.com/klauspost/compress@v${MIHOMO_COMPRESS_VERSION}"'
+for source in ("mihomo", "sing-box", "xray"):
+    block = text.split(f"&& (cd /tmp/proxy-build/{source} \\", 1)[1].split("&& go mod tidy", 1)[0]
+    if override not in block:
+        raise SystemExit(f"FAIL: {source} source build does not require the compress pin")
+guards = [line.strip().removesuffix(" \\") for line in text.splitlines()
+          if "go version -m" in line and "github.com/klauspost/compress" in line]
+shared_guards = text.split("&& for binary in mihomo sing-box xray; do", 1)[1].split("done", 1)[0]
+if len(guards) != 1 or '"/usr/local/bin/${binary}"' not in guards[0] or guards[0] not in shared_guards:
+    raise SystemExit("FAIL: the shared compress linked-version guard is missing")
+fixture = r'''
+set -o pipefail
+go() {
+    printf '%s\n' "$COMPRESS_BUILDINFO"
+    return "$COMPRESS_INSPECT_STATUS"
+}
+'''
+for binary in ("mihomo", "sing-box", "xray"):
+    for name, installed, status, accepted in [
+        ("current", "v" + version, 0, True),
+        ("old-sing-box", "v1.19.1", 0, False),
+        ("old-xray", "v1.20.1", 0, False),
+        ("version-suffix", "v" + version + ".0", 0, False),
+        ("missing", None, 0, False),
+        ("inspection-error", "v" + version, 2, False),
+    ]:
+        metadata = ("\tdep\tgithub.com/klauspost/compress\t" + installed + "\th1:fixture"
+                    if installed is not None else "\tdep\tgolang.org/x/net\tv0.65.0\th1:fixture")
+        env = {**os.environ, "binary": binary, "MIHOMO_COMPRESS_VERSION": version,
+               "COMPRESS_BUILDINFO": metadata, "COMPRESS_INSPECT_STATUS": str(status)}
+        command = fixture + guards[0] + "\nprintf 'compress guard continued\\n'\n"
+        result = subprocess.run(["bash", "-c", command], env=env,
+                                capture_output=True, text=True)
+        if (result.returncode == 0) != accepted:
+            raise SystemExit(f"FAIL: compress metadata control {binary}/{name}: {result.stderr}")
+print("compress linked module controls passed (18 cases)")
+
 pin = re.search(r"^ARG PROXY_DHCP_VERSION=(\S+)$", text, re.MULTILINE)
 if pin is None:
     raise SystemExit("FAIL: DHCP pin is missing")

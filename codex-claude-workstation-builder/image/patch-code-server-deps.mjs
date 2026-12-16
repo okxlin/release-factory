@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const targets = [
   {relative: 'node_modules/body-parser', name: 'body-parser', from: '2.3.0', version: '2.4.0'},
   {relative: 'node_modules/follow-redirects', name: 'follow-redirects', from: ['1.16.0', '1.16.2'], version: '1.16.3'},
-  {relative: 'lib/vscode/node_modules/ws', name: 'ws', from: '8.21.0', version: '8.23.1'},
+  {relative: 'lib/vscode/node_modules/ws', name: 'ws', from: ['8.21.0', '8.23.1'], version: '8.23.2'},
   {relative: 'lib/vscode/node_modules/zod', name: 'zod', from: '4.4.3', version: '4.6.7', api: 'v4'},
   {relative: 'lib/vscode/node_modules/@vscode/sandbox-runtime/node_modules/zod', name: 'zod', from: '3.25.76', version: '4.6.7', api: 'v3'},
 ];
@@ -28,8 +28,9 @@ function codeServerTargets(root) {
     fs.lstatSync(path.join(root, relative), {throwIfNoEntry: false}));
   assert.equal(present.length, 1, 'unreviewed Copilot SDK layout');
   if (present[0] === microsoft) {
-    assert.equal(packageAt(path.join(root, microsoft), '@microsoft/copilot-sdk').version,
-      '2.0.3', 'unreviewed Microsoft Copilot SDK version');
+    const version = packageAt(path.join(root, microsoft), '@microsoft/copilot-sdk').version;
+    assert.ok(['2.0.3', '2.0.10-unstable.48192117278.g64d038d'].includes(version),
+      `unreviewed Microsoft Copilot SDK version: ${version}`);
   }
   return [...targets, {relative: present[0] + '/node_modules/zod', name: 'zod',
     from: present[0] === legacy ? '4.3.6' : '4.6.7', version: '4.6.7', api: 'v4'}];

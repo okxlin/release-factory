@@ -21,7 +21,7 @@ const upstreamFixture = await import(pathToFileURL(join(packageRoot, 'tests/harn
 const require = createRequire(join(packageRoot, 'package.json'))
 const tarDirectory = dirname(dirname(dirname(dirname(require.resolve('tar')))))
 const tarManifest = JSON.parse(await readFile(join(tarDirectory, 'package.json'), 'utf8'))
-assert.equal(tarManifest.version, '8.1.5', 'the actual upstream-skills consumer must resolve the reviewed tar')
+assert.equal(tarManifest.version, '8.1.9', 'the actual upstream-skills consumer must resolve the reviewed tar')
 
 const selection = { repository: 'vendor/skills', commit: 'a'.repeat(40), directory: 'skills', exclude: ['skills/excluded'], license: 'LICENSE' }
 const kept = { LICENSE: 'MIT\n', 'skills/a.md': '# Skill\n多字节内容\n', 'skills/b/data': 'payload' }
@@ -174,6 +174,23 @@ test('patch is idempotent and rejects source, manifest and symlink drift without
   await writeFile(join(stage, 'src/archive.ts'), source)
   await writeFile(join(stage, 'tests/harness.ts'), harness)
   assert.equal(await patchUpstreamSkills(stage), 'already patched')
+  const previousSource = source.replace('tree/v8.1.9#list-the-entries', 'tree/v8.1.5#list-the-entries')
+  assert.notEqual(previousSource, source)
+  await writeFile(join(stage, 'package.json'), manifest.replace('"tar": "8.1.9"', '"tar": "8.1.5"'))
+  await writeFile(join(stage, 'src/archive.ts'), previousSource)
+  assert.equal(await patchUpstreamSkills(stage), 'migrated to tar 8.1.9')
+  assert.equal(await readFile(join(stage, 'src/archive.ts'), 'utf8'), source)
+  assert.equal(await readFile(join(stage, 'tests/harness.ts'), 'utf8'), harness)
+  assert.equal(JSON.parse(await readFile(join(stage, 'package.json'), 'utf8')).dependencies.tar, '8.1.9')
+  assert.equal(await patchUpstreamSkills(stage), 'already patched')
+  for (const version of ['8.1.5', '8.1.8', '^8.1.9']) {
+    const unreviewed = manifest.replace('"tar": "8.1.9"', `"tar": "${version}"`)
+    await writeFile(join(stage, 'package.json'), unreviewed)
+    await assert.rejects(patchUpstreamSkills(stage), /unreviewed/)
+    assert.equal(await readFile(join(stage, 'package.json'), 'utf8'), unreviewed)
+    assert.equal(await readFile(join(stage, 'src/archive.ts'), 'utf8'), source)
+  }
+  await writeFile(join(stage, 'package.json'), manifest)
   await writeFile(join(stage, 'src/archive.ts'), `${source}\n// unreviewed drift\n`)
   await assert.rejects(patchUpstreamSkills(stage), /unreviewed/)
   assert.equal(await readFile(join(stage, 'package.json'), 'utf8'), manifest)

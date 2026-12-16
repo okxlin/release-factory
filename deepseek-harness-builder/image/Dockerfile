@@ -268,6 +268,8 @@ COPY scripts/patch-dsh-upstream-skills.mjs /tmp/patch-dsh-upstream-skills.mjs
 COPY scripts/test-dsh-upstream-skills.mjs /tmp/test-dsh-upstream-skills.mjs
 COPY scripts/patch-dsh-runtime-package.mjs /tmp/patch-dsh-runtime-package.mjs
 COPY scripts/install-dsh-runtime.mjs /tmp/install-dsh-runtime.mjs
+COPY scripts/prune-dsh-windows-animator.mjs /tmp/prune-dsh-windows-animator.mjs
+COPY scripts/test-dsh-linux-payload.mjs /tmp/test-dsh-linux-payload.mjs
 
 RUN corepack enable \
     && corepack prepare "pnpm@${PNPM_VERSION}" --activate \
@@ -319,11 +321,14 @@ RUN corepack enable \
       fi \
     && cd /opt/dsh \
     && node /tmp/patch-dsh-runtime-package.mjs /opt/dsh "${resolved_dsh_version}" \
+    && node /tmp/test-dsh-linux-payload.mjs /opt/dsh \
     && rm -f /tmp/patch-dsh-directory-picker.mjs \
         /tmp/patch-dsh-authenticated-settings.mjs \
         /tmp/patch-dsh-cli-runtime-dependency.mjs \
         /tmp/patch-dsh-runtime-package.mjs \
         /tmp/install-dsh-runtime.mjs \
+        /tmp/prune-dsh-windows-animator.mjs \
+        /tmp/test-dsh-linux-payload.mjs \
         /tmp/dsh-source.tar.gz \
     && rm -rf /tmp/dsh-source /tmp/dsh-pack \
     && /opt/dsh/node_modules/.bin/dsh --version | grep -Fx "${resolved_dsh_version}" \
