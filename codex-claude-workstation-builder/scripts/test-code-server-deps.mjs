@@ -223,28 +223,32 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
     assert.deepEqual(trees(), beforeOmission);
     console.log('Verified custom extension omission remains supported');
 
-    // code-server 4.149.1 replaces the GitHub SDK with Microsoft's SDK 2.0.3.
-    // The integrity-verified release bundles Zod 4.6.7 at this new consumer path.
+    // Reviewed code-server releases bundle these exact Microsoft SDK versions.
+    // Both integrity-verified releases retain Zod 4.6.7 at this consumer path.
     const legacySdk = path.join(vscode, 'node_modules/@github/copilot-sdk');
     const microsoftSdk = path.join(vscode, 'node_modules/@microsoft/copilot-sdk');
     fs.mkdirSync(path.dirname(microsoftSdk), {recursive: true});
     fs.renameSync(legacySdk, microsoftSdk);
     const sdkManifest = path.join(microsoftSdk, 'package.json');
-    fs.writeFileSync(sdkManifest, JSON.stringify({name: '@microsoft/copilot-sdk', version: '2.0.3'}));
-    const reviewedSdk = fs.readFileSync(sdkManifest);
-    const beforeUnknownSdk = trees();
-    fs.writeFileSync(sdkManifest, JSON.stringify({name: '@microsoft/copilot-sdk', version: '2.0.4'}));
-    assert.throws(patch, /unreviewed Microsoft Copilot SDK version/);
-    fs.writeFileSync(sdkManifest, reviewedSdk);
-    assert.deepEqual(trees(), beforeUnknownSdk);
-    fs.mkdirSync(legacySdk);
-    assert.throws(patch, /unreviewed Copilot SDK layout/);
-    fs.rmdirSync(legacySdk);
-    patch();
-    const migratedTrees = trees();
-    patch();
-    assert.deepEqual(trees(), migratedTrees);
-    assert.equal(JSON.parse(fs.readFileSync(path.join(microsoftSdk, 'node_modules/zod/package.json'))).version, '4.6.7');
+    for (const version of ['2.0.3', '2.0.10-unstable.48192117278.g64d038d']) {
+      fs.writeFileSync(sdkManifest, JSON.stringify({name: '@microsoft/copilot-sdk', version}));
+      const reviewedSdk = fs.readFileSync(sdkManifest);
+      const beforeUnknownSdk = trees();
+      for (const unknownVersion of ['2.0.4', '2.0.10', '2.0.10-unstable.48192117278.g64d038e']) {
+        fs.writeFileSync(sdkManifest, JSON.stringify({name: '@microsoft/copilot-sdk', version: unknownVersion}));
+        assert.throws(patch, /unreviewed Microsoft Copilot SDK version/);
+        fs.writeFileSync(sdkManifest, reviewedSdk);
+        assert.deepEqual(trees(), beforeUnknownSdk);
+      }
+      fs.mkdirSync(legacySdk);
+      assert.throws(patch, /unreviewed Copilot SDK layout/);
+      fs.rmdirSync(legacySdk);
+      patch();
+      const migratedTrees = trees();
+      patch();
+      assert.deepEqual(trees(), migratedTrees);
+      assert.equal(JSON.parse(fs.readFileSync(path.join(microsoftSdk, 'node_modules/zod/package.json'))).version, '4.6.7');
+    }
     console.log('Verified Microsoft Copilot SDK layout, rejection of unknown or duplicate SDKs, and idempotency');
   } finally {fs.rmSync(temporary, {recursive: true, force: true});}
 });

@@ -35,13 +35,22 @@ and the ws automatic-pong memory exhaustion advisory:
 - <https://registry.npmjs.org/ws/8.23.1>
 - <https://github.com/advisories/GHSA-37g9-w4hg-h9qr>
 
-Paseo remains at 0.3.1 for this maintenance. The official latest release,
-[0.20.2](https://github.com/getpaseo/paseo/releases/tag/v0.20.2), removes the
+The 2026-12-16 refresh updates ws to 8.23.2 (MIT) for the additional denial
+of service fixes. Its Node requirement, CommonJS/ESM exports and dependency
+graph remain unchanged, and the exact npm-generated lock records its integrity.
+
+Paseo remains at 0.3.1 for this maintenance. The 2026-12-16 review of the
+official latest release,
+[0.21.5](https://github.com/getpaseo/paseo/releases/tag/v0.21.5), confirms it still removes the
 daemon-start deployment options used by this image, including `--foreground`,
 `--listen`, `--no-relay`, `--web-ui` and `--hostnames`. Its CLI reports
 `REMOVED_LAUNCH_OPTION` and directs foreground deployments to `daemon run`
 with environment/configuration overrides. Updating the daemon requires a
 separate migration of the supervised startup, authentication and health contract.
+The reviewed source is commit `64cadf189b75995e11d61016ea9b2ec940967a97`.
+The current locked production graph passes the high-severity audit gate with
+zero high or critical findings; the existing three low and three moderate
+dependency findings remain recorded below.
 
 The remaining UUID buffer-boundary advisory
 <https://github.com/advisories/GHSA-w5hq-g745-h8pq> affects v3/v5/v6 calls with an
@@ -55,7 +64,7 @@ The first fixed provider-utils release is 3.0.28; AI SDK 5.0.78 and its gateway
 pin 3.0.12 exactly, so npm has no automatic fix in the declared graph. The
 distributed server JavaScript has no AI SDK import.
 These observations cover the reviewed server artifact, not its precompiled web
-bundle or future source changes. Recheck both findings by 2026-12-14 or at the
+bundle or future source changes. Recheck both findings by 2026-12-23 or at the
 next Paseo update, and retain the audit gate.
 
 - <https://registry.npmjs.org/fast-uri/3.1.9>

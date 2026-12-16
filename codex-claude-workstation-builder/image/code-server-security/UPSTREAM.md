@@ -9,7 +9,7 @@ and the existing high-severity audit threshold are checked before replacement.
   qs, content-type and iconv-lite versions.
 - [follow-redirects 1.16.3](https://www.npmjs.com/package/follow-redirects/v/1.16.3): MIT.
   Fixes [GHSA-mrwp-f3q8-3g9p](https://github.com/advisories/GHSA-mrwp-f3q8-3g9p).
-- [ws 8.23.1](https://registry.npmjs.org/ws/8.23.1): MIT, Node 10 or later,
+- [ws 8.23.2](https://registry.npmjs.org/ws/8.23.2): MIT, Node 10 or later,
   no production dependencies. Replaces VS Code's reviewed 8.21.0 package at
   `lib/vscode/node_modules/ws` and fixes the automatic-Pong memory exhaustion
   advisory [GHSA-37g9-w4hg-h9qr](https://github.com/websockets/ws/security/advisories/GHSA-37g9-w4hg-h9qr).
@@ -50,6 +50,20 @@ Tests cover both layouts, rejected updates, rollback and repeated replacement;
 the extracted dependency paths from this release also pass the Express,
 redirect, Zod CJS/ESM and actual Sandbox Runtime checks after replacement.
 
+The 2026-12-16 review verifies the official
+[code-server 4.150.0 Linux amd64 artifact](https://github.com/coder/code-server/releases/download/v4.150.0/code-server-4.150.0-linux-amd64.tar.gz),
+SHA-256 `d3f85e164e984c41c763fe15583a3c12644849fa353f10a04c48e96a5a4ff210`.
+Its Microsoft Copilot SDK is exactly
+`2.0.10-unstable.48192117278.g64d038d`, matching the
+[pinned VS Code source](https://github.com/microsoft/vscode/blob/c1c08d4bc39acf595a956a93846b9cd257d466af/package.json).
+The MIT-licensed SDK retains its nested Zod 4.6.7 and supports Node 24.
+Both native builds had stopped at the old SDK version guard. The guard now
+accepts this reviewed exact version alongside 2.0.3; stable 2.0.10, other SDK
+versions and near-matching unstable builds still fail before replacement.
+The extracted real release passes Express, redirects, WebSocket echo/heartbeat
+and bounded-Pong protection, Zod CJS/ESM and Sandbox Runtime checks. Repeating
+the replacement preserves the complete extracted dependency-tree hash.
+
 Replacement runs after extension installation. The reviewed
 [EditorConfig 0.18.2 VSIX](https://open-vsx.org/api/EditorConfig/EditorConfig/0.18.2/file/EditorConfig.EditorConfig-0.18.2.vsix)
 has SHA-256 `cbc0370ff204bc16d84a3ee6830536fc04355856fa0e895ab064e1a03cfcb84a`.
@@ -64,7 +78,7 @@ EditorConfig extension also fails. Custom extension lists that omit EditorConfig
 may leave it absent.
 
 The same maintenance refresh updates the code-server tar override to
-[8.1.5](https://registry.npmjs.org/tar/8.1.5) (BlueOak-1.0.0), Undici to
+[8.1.9](https://registry.npmjs.org/tar/8.1.9) (BlueOak-1.0.0), Undici to
 [7.30.5](https://registry.npmjs.org/undici/7.30.5), basic-ftp to
 [6.2.6](https://registry.npmjs.org/basic-ftp/6.2.6) and shell-quote to
 [1.12.0](https://registry.npmjs.org/shell-quote/1.12.0) (all MIT).
@@ -77,3 +91,9 @@ dependencies, so it works with this image's Node 24. Archive
 extraction, loopback HTTP, FTP listing/download and hostile shell-comment
 tests verify their runtime contracts; the nested brace-expansion graph retains
 balanced-match 4.0.4 and the EditorConfig parser and bounded expansion checks.
+
+The 2026-12-16 tar 8.1.9 and ws 8.23.2 refresh preserves their existing
+entry points, Node requirements and dependency graphs. The upstream release
+notes describe additional archive traversal rejection and WebSocket denial
+of service fixes. The locked ws replacement also accepts the previously
+reviewed 8.23.1 tree so an already-patched installation can be upgraded.
