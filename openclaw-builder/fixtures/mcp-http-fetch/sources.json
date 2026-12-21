@@ -29,6 +29,16 @@
         "src/infra/net/fetch-guard.ts": "884eddfdd8a965aca402f5b075cbdbd4dddeacc79623981a0a5e6de7ac15e7a9",
         "src/infra/net/redirect-headers.ts": "a2e72a6c93ca96897aa1e08763419638ac07e137610eac688ebf18d7dc332eac"
       }
+    },
+    {
+      "release": "v2026.12.16",
+      "revision": "012a4574c4f1eb233ebdcdf75fc0b4fcd9786c76",
+      "sources": {
+        "src/agents/mcp-http-fetch.ts": "0b6f4d06b54cb368e64f7d7cb82716b4171fc10cbafb8a0dd0d5e3a2b4db7aa1",
+        "src/agents/provider-transport-dispatcher-pool.ts": "2d6f33ac09b31dc8e4feb961048d4fc39e8856747e38e7e2f26be2e55608ddbf",
+        "src/infra/net/fetch-guard.ts": "e0a538d319e6dc9a0d6149b6dd81570c060800c3df51285e11ea7fddec85e6d9",
+        "src/infra/net/redirect-headers.ts": "305c044a4d92a4a8f691d47849fd80a6a30517e6bc79a5706c5ea5f882c07016"
+      }
     }
   ]
 }

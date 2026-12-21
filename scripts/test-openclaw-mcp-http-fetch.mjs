@@ -11,8 +11,9 @@ import { patchMcpHttpFetch } from '../openclaw-builder/image/patch-vendored-deps
 // Execute exact reviewed bytes without relying on GitHub availability in CI.
 const fixtureRoot = new URL('../openclaw-builder/fixtures/mcp-http-fetch/', import.meta.url);
 const manifest = JSON.parse(fs.readFileSync(new URL('sources.json', fixtureRoot)));
+const mcpPins = JSON.parse(fs.readFileSync(new URL('../openclaw-builder/configs/components.json', import.meta.url))).mcp_packages;
 assert.equal(manifest.schema_version, 1);
-assert.deepEqual(manifest.fixtures.map(fixture => fixture.release), ['v2026.11.3', 'v2026.11.6', 'v2026.12.12']);
+assert.deepEqual(manifest.fixtures.map(fixture => fixture.release), ['v2026.11.3', 'v2026.11.6', 'v2026.12.12', 'v2026.12.16']);
 
 function copyReviewedSources(root, fixture) {
   assert.match(fixture.release, /^v\d{4}\.\d+\.\d+$/);
@@ -368,8 +369,8 @@ test('blocks private tool body replay through actual OpenClaw HTTP/SSE fetch (' 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'openclaw-mcp-fetch-'));
   try {
     fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({private: true, type: 'module', dependencies: {
-      'tested-sdk': 'npm:@modelcontextprotocol/sdk@1.32.2',
-      'tested-client': 'npm:@modelcontextprotocol/client@2.4.0',
+      'tested-sdk': 'npm:@modelcontextprotocol/sdk@' + mcpPins['@modelcontextprotocol/sdk'].version,
+      'tested-client': 'npm:@modelcontextprotocol/client@' + mcpPins['@modelcontextprotocol/client'].version,
     }}));
     execFileSync('npm', ['install', '--prefix', root, '--ignore-scripts', '--package-lock=false',
       '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org'], {timeout: 120000, stdio: 'pipe'});
@@ -393,7 +394,7 @@ test('blocks private tool body replay through actual OpenClaw HTTP/SSE fetch (' 
     assert.equal(replay.status, 0, replay.stderr || replay.stdout);
     assert.match(replay.stdout, /Verified actual MCP Client.callTool body redirects: replay/);
     reportFixture(replay);
-    if (fixture.release === 'v2026.12.12') {
+    if (['v2026.12.12', 'v2026.12.16'].includes(fixture.release)) {
       const dedicatedReplay = runFixture(root, 'replay', fixture, true);
       assert.equal(dedicatedReplay.error, undefined, dedicatedReplay.error?.message);
       assert.equal(dedicatedReplay.status, 0, dedicatedReplay.stderr || dedicatedReplay.stdout);
@@ -425,7 +426,7 @@ test('blocks private tool body replay through actual OpenClaw HTTP/SSE fetch (' 
     assert.equal(hardened.error, undefined, hardened.error?.message);
     assert.equal(hardened.status, 0, hardened.stderr || hardened.stdout);
     assert.match(hardened.stdout, /Verified actual MCP Client.callTool body redirects: reject/);
-    if (fixture.release === 'v2026.12.12') {
+    if (['v2026.12.12', 'v2026.12.16'].includes(fixture.release)) {
       const dedicated = runFixture(root, 'reject', fixture, true);
       assert.equal(dedicated.error, undefined, dedicated.error?.message);
       assert.equal(dedicated.status, 0, dedicated.stderr || dedicated.stdout);

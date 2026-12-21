@@ -7,12 +7,17 @@ import test from 'node:test';
 import { patchMarkdownPackages, verifyMarkdown } from '../openclaw-builder/image/patch-vendored-deps.mjs';
 
 const pins = JSON.parse(fs.readFileSync(new URL('../openclaw-builder/configs/components.json', import.meta.url))).markdown_packages;
+const fromVersions = pin => Array.isArray(pin.from) ? pin.from : [pin.from];
 
-for (const argparseBaseline of ['3.0.2', '3.0.3']) {
-test('repairs Markdown and preserves CLI consumers (argparse ' + argparseBaseline + ')', {timeout: 120000}, async () => {
+for (const [markdownBaseline, argparseBaseline] of [
+  [fromVersions(pins['markdown-it'])[0], '3.0.2'],
+  [fromVersions(pins['markdown-it'])[0], '3.0.3'],
+  [fromVersions(pins['markdown-it'])[1], '3.0.4'],
+]) {
+test('repairs Markdown ' + markdownBaseline + ' and preserves CLI consumers (argparse ' + argparseBaseline + ')', {timeout: 120000}, async () => {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'openclaw-markdown-test-'));
   try {
-    const dependencies = {'markdown-it': pins['markdown-it'].from, argparse: argparseBaseline,
+    const dependencies = {'markdown-it': markdownBaseline, argparse: argparseBaseline,
       entities: '8.1.0', 'linkify-it': '6.1.0', mdurl: '2.1.0', 'punycode.js': '2.3.1', 'uc.micro': '3.0.0'};
     fs.writeFileSync(path.join(temporary, 'package.json'), JSON.stringify({private: true, dependencies}));
     execFileSync('npm', ['install', '--prefix', temporary, '--ignore-scripts', '--package-lock=false',
@@ -21,7 +26,8 @@ test('repairs Markdown and preserves CLI consumers (argparse ' + argparseBaselin
     const directories = {};
     for (const [name, pin] of Object.entries(pins)) {
       const original = path.join(root, name);
-      const baseline = name === 'argparse' ? argparseBaseline : pin.from;
+      const baseline = name === 'argparse' ? argparseBaseline :
+        name === 'markdown-it' ? markdownBaseline : fromVersions(pin)[0];
       const directory = path.join(root, '.pnpm', `${name}@${baseline}`, 'node_modules', name);
       fs.mkdirSync(path.dirname(directory), {recursive: true});
       fs.renameSync(original, directory);
@@ -36,15 +42,21 @@ test('repairs Markdown and preserves CLI consumers (argparse ' + argparseBaselin
     fs.symlinkSync(path.relative(path.dirname(argparseLink), directories.argparse), argparseLink);
     const linkTarget = fs.readlinkSync(argparseLink);
     // The untouched advisory PoC exceeds the same deadline that the fixed package must meet.
-    assert.throws(() => verifyMarkdown(directory), {code: 'ETIMEDOUT'});
+    if (markdownBaseline === '15.0.2') assert.throws(() => verifyMarkdown(directory), {code: 'ETIMEDOUT'});
+    else verifyMarkdown(directory);
     const badPins = structuredClone(pins);
+    badPins['linkify-it'].sha512 = '0'.repeat(128);
+    await assert.rejects(patchMarkdownPackages(root, badPins), {code: 'ERR_ASSERTION'});
+    assert.equal(JSON.parse(fs.readFileSync(path.join(directories['linkify-it'], 'package.json'))).version,
+      fromVersions(pins['linkify-it'])[0]);
+    badPins['linkify-it'] = pins['linkify-it'];
     badPins.argparse.sha512 = '0'.repeat(128);
     await assert.rejects(patchMarkdownPackages(root, badPins), {code: 'ERR_ASSERTION'});
     assert.equal(JSON.parse(fs.readFileSync(path.join(directories.argparse, 'package.json'))).version, argparseBaseline);
     badPins.argparse = pins.argparse;
     badPins['markdown-it'].sha512 = '0'.repeat(128);
     await assert.rejects(patchMarkdownPackages(root, badPins), {code: 'ERR_ASSERTION'});
-    assert.equal(JSON.parse(fs.readFileSync(path.join(directory, 'package.json'))).version, pins['markdown-it'].from);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(directory, 'package.json'))).version, markdownBaseline);
     await patchMarkdownPackages(root, pins);
     for (const [name, pin] of Object.entries(pins)) {
       assert.ok(fs.lstatSync(path.join(root, name)).isSymbolicLink());
@@ -53,6 +65,13 @@ test('repairs Markdown and preserves CLI consumers (argparse ' + argparseBaselin
     assert.equal(fs.readlinkSync(argparseLink), linkTarget);
     assert.equal(JSON.parse(fs.readFileSync(path.join(unrelated, 'package.json'))).version, '2.0.1');
     await patchMarkdownPackages(root, pins); // Verify repaired packages without another download.
+    const linkifyFile = path.join(directories['linkify-it'], 'package.json');
+    const linkifyPackage = fs.readFileSync(linkifyFile);
+    const unknownLinkify = JSON.parse(linkifyPackage);
+    unknownLinkify.version = '6.1.99';
+    fs.writeFileSync(linkifyFile, JSON.stringify(unknownLinkify));
+    await assert.rejects(patchMarkdownPackages(root, pins), /unreviewed linkify-it version/);
+    fs.writeFileSync(linkifyFile, linkifyPackage);
     const outside = path.join(temporary, 'outside');
     fs.renameSync(directory, outside);
     fs.symlinkSync(outside, directory);

@@ -7,7 +7,7 @@ const { Readable, Writable } = require('node:stream');
 // Both reviewed npm versions already declare this sibling dependency. Its
 // synchronous entry events are required by npm pack/stage and libnpmdiff.
 const { Minipass } = require('../minipass');
-const tar = require('./dist/commonjs/server/index.min.js');
+const tar = require('./dist/commonjs/index.min.js');
 
 const commonOptions = ['cwd', 'C', 'file', 'f', 'sync', 'strict', 'onwarn'];
 const optionKeys = {

@@ -7,12 +7,12 @@ import path from 'node:path';
 import test from 'node:test';
 import { prepareNpmTar } from '../openclaw-builder/image/patch-vendored-deps.mjs';
 
-// Official tar 8.1.9 retains the reviewed API and rejects crafted traversal names.
-// https://github.com/isaacs/node-tar/releases/tag/v8.1.9
+// Official tar 8.1.12 retains the reviewed API and rejects crafted traversal names.
+// https://github.com/isaacs/node-tar/releases/tag/v8.1.12
 const tarPin = JSON.parse(fs.readFileSync(new URL('../openclaw-builder/configs/components.json', import.meta.url))).npm_bundled.tar;
 const tarVersion = tarPin.version;
 const tarSha512 = tarPin.sha512;
-assert.equal(tarVersion, '8.1.9');
+assert.equal(tarVersion, '8.1.12');
 
 let verifiedArchive;
 async function archiveBytes() {

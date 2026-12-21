@@ -68,12 +68,12 @@ test('upgrades the real MCP packages together and blocks cross-issuer credential
   }
 });
 
-test('checks native redirects in SDK 1.32.2 and client 2.4.0 with an unsafe client control', {timeout: 180000}, async () => {
+test('checks native redirects in the pinned SDK and client with an unsafe client control', {timeout: 180000}, async () => {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'openclaw-mcp-redirect-'));
   try {
     fs.writeFileSync(path.join(temporary, 'package.json'), JSON.stringify({private: true, dependencies: {
-      'tested-sdk': 'npm:@modelcontextprotocol/sdk@1.32.2',
-      'tested-client': 'npm:@modelcontextprotocol/client@2.4.0',
+      'tested-sdk': 'npm:@modelcontextprotocol/sdk@' + pins['@modelcontextprotocol/sdk'].version,
+      'tested-client': 'npm:@modelcontextprotocol/client@' + pins['@modelcontextprotocol/client'].version,
       'unsafe-client': 'npm:@modelcontextprotocol/client@2.2.0',
     }}));
     execFileSync('npm', ['install', '--prefix', temporary, '--ignore-scripts', '--package-lock=false',
