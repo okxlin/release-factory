@@ -94,9 +94,9 @@ for component, source in [('CLI', 'cli'), ('COMPOSE', 'compose')]:
 assert 'install -m 0644 /tmp/openclaw-runtime-docker-tools/licenses/* /usr/share/doc/release-factory/docker-tools/' in dockerfile
 PY
   test "$(grep -Fc -- 'AS openclaw-runtime-docker-tools' "${dockerfile}")" -eq 1
-  grep -Fq -- 'ARG OPENCLAW_DOCKER_CRYPTO_VERSION="0.60.0"' "${dockerfile}" || fail 'missing configured Go crypto pin'
-  grep -Fq -- 'ARG OPENCLAW_DOCKER_MOD_VERSION="0.43.0"' "${dockerfile}" || fail 'missing configured Go mod pin'
-  grep -Fq -- 'ARG OPENCLAW_DOCKER_NET_VERSION="0.64.0"' "${dockerfile}" || fail 'missing configured Go net pin'
+  grep -Fq -- 'ARG OPENCLAW_DOCKER_CRYPTO_VERSION="0.62.0"' "${dockerfile}" || fail 'missing configured Go crypto pin'
+  grep -Fq -- 'ARG OPENCLAW_DOCKER_MOD_VERSION="0.44.0"' "${dockerfile}" || fail 'missing configured Go mod pin'
+  grep -Fq -- 'ARG OPENCLAW_DOCKER_NET_VERSION="0.65.0"' "${dockerfile}" || fail 'missing configured Go net pin'
   grep -Fq -- 'ARG OPENCLAW_DOCKER_OTEL_VERSION="1.48.0"' "${dockerfile}" || fail 'missing configured OpenTelemetry pin'
   grep -Fq -- '-require=golang.org/x/crypto@v${OPENCLAW_DOCKER_CRYPTO_VERSION}' "${dockerfile}"
   grep -Fq -- '-require=golang.org/x/mod@v${OPENCLAW_DOCKER_MOD_VERSION}' "${dockerfile}"
@@ -122,9 +122,9 @@ PY
   printf '[openclaw-hardening-test] PASS: %s\n' "${name}"
 }
 
-OPENCLAW_DOCKER_CRYPTO_VERSION=0.60.0 OPENCLAW_DOCKER_MOD_VERSION=0.43.0 run_case legacy-stage-source build
-OPENCLAW_DOCKER_CRYPTO_VERSION=0.60.0 OPENCLAW_DOCKER_MOD_VERSION=0.43.0 run_case production-deps-stage-source production-deps
-OPENCLAW_DOCKER_CRYPTO_VERSION=0.60.0 OPENCLAW_DOCKER_MOD_VERSION=0.43.0 run_case platform-qualified-stage-source '--platform=linux/amd64 production-deps'
+OPENCLAW_DOCKER_CRYPTO_VERSION=0.62.0 OPENCLAW_DOCKER_MOD_VERSION=0.44.0 run_case legacy-stage-source build
+OPENCLAW_DOCKER_CRYPTO_VERSION=0.62.0 OPENCLAW_DOCKER_MOD_VERSION=0.44.0 run_case production-deps-stage-source production-deps
+OPENCLAW_DOCKER_CRYPTO_VERSION=0.62.0 OPENCLAW_DOCKER_MOD_VERSION=0.44.0 run_case platform-qualified-stage-source '--platform=linux/amd64 production-deps'
 
 module_case="${tmp_dir}/compose-module-check"
 mkdir -p "${module_case}/bin"
@@ -162,18 +162,18 @@ cat -- "${OPENCLAW_MODULE_FIXTURE}"
 SH
 chmod +x "${module_case}/bin/go"
 printf '/out/docker-compose: go1.27.5\n' > "${module_case}/absent.txt"
-printf '\tdep\tgolang.org/x/mod\tv0.43.0\th1:fixture\n' > "${module_case}/current.txt"
+printf '\tdep\tgolang.org/x/mod\tv0.44.0\th1:fixture\n' > "${module_case}/current.txt"
 printf '\tdep\tgolang.org/x/mod\tv0.42.0\th1:fixture\n' > "${module_case}/stale.txt"
 for module_fixture in absent current; do
-  PATH="${module_case}/bin:${PATH}" OPENCLAW_DOCKER_MOD_VERSION=0.43.0 \
+  PATH="${module_case}/bin:${PATH}" OPENCLAW_DOCKER_MOD_VERSION=0.44.0 \
     OPENCLAW_MODULE_FIXTURE="${module_case}/${module_fixture}.txt" sh "${module_case}/guard.sh"
 done
-if PATH="${module_case}/bin:${PATH}" OPENCLAW_DOCKER_MOD_VERSION=0.43.0 \
+if PATH="${module_case}/bin:${PATH}" OPENCLAW_DOCKER_MOD_VERSION=0.44.0 \
   OPENCLAW_MODULE_FIXTURE="${module_case}/stale.txt" sh "${module_case}/guard.sh" > "${module_case}/stale.output" 2>&1; then
   fail 'stale Compose x/mod dependency unexpectedly passed'
 fi
-grep -Fq 'does not contain golang.org/x/mod v0.43.0' "${module_case}/stale.output"
-if PATH="${module_case}/bin:${PATH}" OPENCLAW_DOCKER_MOD_VERSION=0.43.0 \
+grep -Fq 'does not contain golang.org/x/mod v0.44.0' "${module_case}/stale.output"
+if PATH="${module_case}/bin:${PATH}" OPENCLAW_DOCKER_MOD_VERSION=0.44.0 \
   OPENCLAW_MODULE_FIXTURE="${module_case}/absent.txt" OPENCLAW_MODULE_PROBE_ERROR=true \
   sh "${module_case}/guard.sh" > "${module_case}/probe-error.output" 2>&1; then
   fail 'failed Compose metadata inspection unexpectedly passed'
@@ -206,7 +206,7 @@ assert_rejected() {
 
 invalid_net="${tmp_dir}/invalid-net-version"
 create_fixture "${invalid_net}" production-deps
-OPENCLAW_DOCKER_NET_VERSION=0.64.0-preview assert_rejected "${invalid_net}" 'Docker tool versions must be stable semver values' invalid-net-version
+OPENCLAW_DOCKER_NET_VERSION=0.65.0-preview assert_rejected "${invalid_net}" 'Docker tool versions must be stable semver values' invalid-net-version
 
 invalid_otel="${tmp_dir}/invalid-otel-version"
 create_fixture "${invalid_otel}" production-deps
