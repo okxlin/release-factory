@@ -4,7 +4,7 @@ set -euo pipefail
 pin() { node -p "require('/tmp/browser-components.json').variants.linuxserver.nginx[process.argv[1]]" "$1"; }
 if ! installed="$(dpkg-query -W -f='${Version}' nginx)"; then
   # Selkies 2.3 serves HTTPS and file downloads itself; there is no Nginx to patch.
-  # https://github.com/linuxserver/docker-baseimage-selkies/blob/8635003612f8d24fab6f627b684e96cd3a9880aa/Dockerfile
+  # https://github.com/linuxserver/docker-baseimage-selkies/blob/ac34b81782a20144f4053fae4bba8b7f6001b4d6/Dockerfile
   if command -v nginx >/dev/null 2>&1; then
     echo 'Nginx executable has no package metadata' >&2
     exit 1
@@ -12,7 +12,9 @@ if ! installed="$(dpkg-query -W -f='${Version}' nginx)"; then
   native="$(command -v selkies)"
   test "$(readlink -f "${native}")" = /opt/selkies/bin/selkies
   test -x /opt/selkies/bin/selkies
-  selkies --version | grep -E '^selkies 2\.3\.0 \('
+  native_version="$(selkies --version)"
+  printf '%s\n' "${native_version}"
+  grep -E '^selkies 2\.3\.[01] \(' <<< "${native_version}"
   grep -F '  selkies session \' /etc/s6-overlay/s6-rc.d/svc-selkies/run
   exit 0
 fi

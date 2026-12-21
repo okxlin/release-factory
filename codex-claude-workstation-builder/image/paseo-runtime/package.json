@@ -9,7 +9,7 @@
   },
   "overrides": {
     "cross-spawn": "7.1.2",
-    "ws": "8.23.2",
+    "ws": "8.23.4",
     "fast-uri": "3.1.9",
     "@modelcontextprotocol/sdk": {
       "express": {

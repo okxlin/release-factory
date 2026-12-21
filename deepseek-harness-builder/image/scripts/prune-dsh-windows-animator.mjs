@@ -6,16 +6,30 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const packageName = '@deepseek-ai/dsh-cua-animations'
-const version = '0.3.0-rc.2'
 // Reviewed against the committed source archive and its official npm package.
 // Linux skips the animator build and looks only for native/bin/linux-<arch>.
-const retainedHashes = {
-  'src/index.ts': '891f623366c4ee8b97b82a016b06ffd7f513d3739bc10757d55c624775da3e7a',
-  'src/animator.ts': 'e1f45da1313962115095c04cda7c6995210d8a79eeb33649cd46fc44bb858dd8',
-  'lib/index.js': '3cf296392561a883bf0fc8436a689af13ec3462b1c64f0bcbd60473e18147cfe',
-  'native/build.mjs': '149266c8ddb1e4c977f78a18d45af274b1c4aad64915ec4a2a751a8415ed78bf',
+const reviewedPayloads = {
+  '0.3.0-rc.2': {
+    retainedHashes: {
+      'src/index.ts': '891f623366c4ee8b97b82a016b06ffd7f513d3739bc10757d55c624775da3e7a',
+      'src/animator.ts': 'e1f45da1313962115095c04cda7c6995210d8a79eeb33649cd46fc44bb858dd8',
+      'lib/index.js': '3cf296392561a883bf0fc8436a689af13ec3462b1c64f0bcbd60473e18147cfe',
+      'native/build.mjs': '149266c8ddb1e4c977f78a18d45af274b1c4aad64915ec4a2a751a8415ed78bf',
+    },
+    bytes: 164909,
+    windowsHash: 'fb2e63cf4946884cef179ef9b324835ca624ced69011a78a9141650e7c877866',
+  },
+  '0.3.0-rc.4': {
+    retainedHashes: {
+      'src/index.ts': '4c929521035ff00a804c00f9113f1ef537dfeeb759b0d5427c91147dade09f64',
+      'src/animator.ts': 'f23a9335d835f70ef11f9249233fc71cecc149b8ac698d0876694116b7340e20',
+      'lib/index.js': '15cd3a1177748bdd9516e3ff71eb49b703146dcabca48491f705a46d0ad8979d',
+      'native/build.mjs': '25ce32a659a9041d9325ca156d8924565178b3d2171a4ca9afd86425253de1f3',
+    },
+    bytes: 172750,
+    windowsHash: '7e8c6dfad7a5df5b8686cb2539161701797230450868b9cf48c11efa108b26a5',
+  },
 }
-const windowsHash = 'fb2e63cf4946884cef179ef9b324835ca624ced69011a78a9141650e7c877866'
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 
 async function requirePath(path, directory) {
@@ -57,17 +71,19 @@ export async function pruneWindowsAnimator(runtimeRoot, { apply = false } = {}) 
   await requirePath(root, true)
   await requirePath(join(root, 'package.json'), false)
   const runtime = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
-  if (runtime.name !== 'deepseek-harness-runtime' || runtime.version !== version
-      || runtime.dependencies?.['@deepseek-ai/dsh'] !== version) {
+  const payload = Object.hasOwn(reviewedPayloads, runtime.version) ? reviewedPayloads[runtime.version] : undefined
+  if (runtime.name !== 'deepseek-harness-runtime' || !payload
+      || runtime.dependencies?.['@deepseek-ai/dsh'] !== runtime.version) {
     throw new Error('unreviewed DeepSeek Harness runtime identity')
   }
+  const { retainedHashes, bytes, windowsHash } = payload
   const packageRoot = join(root, 'node_modules', '@deepseek-ai', 'dsh-cua-animations')
   for (const path of ['node_modules', 'node_modules/@deepseek-ai', 'node_modules/@deepseek-ai/dsh-cua-animations']) {
     await requirePath(join(root, path), true)
   }
   await requirePath(join(packageRoot, 'package.json'), false)
   const manifest = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'))
-  if (manifest.name !== packageName || manifest.version !== version || manifest.main !== 'lib/index.js') {
+  if (manifest.name !== packageName || manifest.version !== runtime.version || manifest.main !== 'lib/index.js') {
     throw new Error('unreviewed CUA animations package identity')
   }
   for (const [path, hash] of Object.entries(retainedHashes)) {
@@ -86,11 +102,11 @@ export async function pruneWindowsAnimator(runtimeRoot, { apply = false } = {}) 
   await requirePath(target, true)
   const { files, directories } = await inspectWindows(target)
   if (JSON.stringify(directories) !== JSON.stringify(['animator', 'tests'])
-      || files.length !== 26 || files.reduce((total, file) => total + file.bytes, 0) !== 164909
+      || files.length !== 26 || files.reduce((total, file) => total + file.bytes, 0) !== bytes
       || sha256(`${JSON.stringify(files)}\n`) !== windowsHash) {
     throw new Error('unreviewed Windows animator payload layout or bytes')
   }
-  const preview = { root, target, files: files.length, bytes: 164909, sha256: windowsHash, status: apply ? 'pruned' : 'preview' }
+  const preview = { root, target, files: files.length, bytes, sha256: windowsHash, status: apply ? 'pruned' : 'preview' }
   console.log(`[dsh-payload] ${JSON.stringify({ ...preview, status: 'preview' })}`)
   if (apply) {
     // Delete only the inspected files; never follow or recursively remove paths.

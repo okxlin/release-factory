@@ -81,7 +81,7 @@ export async function patchNpmBundles(root, pins) {
 
 export function prepareNpmTar(directory, version) {
   assert.equal(fs.realpathSync(directory), directory, 'unexpected npm tar dependency path');
-  assert.equal(version, '8.1.9', 'unreviewed npm tar compatibility target');
+  assert.equal(version, '8.1.12', 'unreviewed npm tar compatibility target');
   const file = path.join(directory, 'package.json');
   assert.equal(fs.realpathSync(file), file, 'unexpected npm tar manifest path');
   const original = fs.readFileSync(file, 'utf8');
@@ -89,10 +89,10 @@ export function prepareNpmTar(directory, version) {
   assert.equal(pkg.name, 'tar');
   assert.equal(pkg.version, version);
   const entry = './npm-tar-compat.cjs';
-  assert.ok(['./dist/commonjs/server/index.min.js', entry].includes(pkg.main));
+  assert.ok(['./dist/commonjs/index.min.js', entry].includes(pkg.main));
   for (const [condition, format] of [['require', 'commonjs'], ['import', 'esm']]) {
     const exports = pkg.exports['.'][condition];
-    assert.ok([`./dist/${format}/server/index.min.js`, entry].includes(exports.default), 'unreviewed npm tar entry');
+    assert.ok([`./dist/${format}/index.min.js`, entry].includes(exports.default), 'unreviewed npm tar entry');
     exports.default = entry;
   }
   pkg.main = entry;
@@ -802,6 +802,8 @@ export function verifyMarkdown(directory) {
       (await import(pathToFileURL(path.join(directory, pkg.module)))).default]) {
       const md = new MarkdownIt();
       assert.equal(md.render('**safe**'), '<p><strong>safe</strong></p>\\n');
+      assert.equal(new MarkdownIt({linkify: true}).render('https://example.test/path'),
+        '<p><a href="https://example.test/path">https://example.test/path</a></p>\\n');
       assert.equal(md.render('[a]: /url "title"\\n\\n[a]'),
         '<p><a href="/url" title="title">a</a></p>\\n');
       assert.equal(md.render('[a]: /url "open\\nclose"\\n\\n[a]'),
@@ -821,8 +823,8 @@ export function verifyMarkdown(directory) {
 export async function patchMarkdownPackages(root, pins) {
   const store = path.join(fs.realpathSync(root), '.pnpm');
   const markdown = [];
-  // The fixed Markdown CLI requires argparse >=3.0.3, with no new dependencies.
-  for (const name of ['argparse', 'markdown-it']) {
+  // Upgrade the existing CLI and link parser dependencies before Markdown 15.1.
+  for (const name of ['linkify-it', 'argparse', 'markdown-it']) {
     const pin = pins[name];
     const outdated = [];
     for (const entry of fs.readdirSync(store)) {
@@ -842,6 +844,8 @@ export async function patchMarkdownPackages(root, pins) {
     const require = createRequire(path.join(directory, 'package.json'));
     const argparse = JSON.parse(fs.readFileSync(require.resolve('argparse/package.json')));
     assert.equal(argparse.version, pins.argparse.version, 'Markdown CLI resolved the wrong argparse version');
+    const linkify = JSON.parse(fs.readFileSync(require.resolve('linkify-it/package.json')));
+    assert.equal(linkify.version, pins['linkify-it'].version, 'Markdown resolved the wrong linkify-it version');
     verifyMarkdown(directory);
   }
 }
@@ -917,7 +921,7 @@ export function patchCacheSemantics(directory) {
 }
 
 export function patchMcpHttpFetch(root) {
-  // Reviewed v2026.11.3, v2026.11.6 and v2026.12.12 wrap manual fetch with a redirect loop.
+  // Reviewed releases through v2026.12.16 wrap manual fetch with a redirect loop.
   // Reuse its OAuth policy so a tool's POST body stays on the resource origin.
   const file = path.join(fs.realpathSync(root), 'src/agents/mcp-http-fetch.ts');
   assert.equal(fs.realpathSync(file), file, 'unexpected MCP HTTP fetch source path');
@@ -931,6 +935,8 @@ export function patchMcpHttpFetch(root) {
       '859f813f697bf09ae785bced98445237df41581ebb86ed443fadcc179e5a9db6'],
     ['9df04d86c6dd46b40dea7cc67396798a97c5591decbb9e1b9960479755002f55',
       'a1aa927295f7dc59cf9f2049e9ba24c706fed5934726f9e769eaac5ee55d0dc2'],
+    ['0b6f4d06b54cb368e64f7d7cb82716b4171fc10cbafb8a0dd0d5e3a2b4db7aa1',
+      'ee87aad22e63f40fd48ea1d6ad2297c5d096b4b96d7aef18bc37a0d390978b7f'],
   ]);
   const sha256 = value => createHash('sha256').update(value).digest('hex');
   const sourceHash = sha256(source);

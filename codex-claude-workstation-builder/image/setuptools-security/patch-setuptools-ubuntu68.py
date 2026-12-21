@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Backport two upstream fixes to exact Ubuntu 68.1.2-2ubuntu1.2 sources.
+"""Backport the namespace fix to exact Ubuntu 68.1.2-2ubuntu1.3 sources.
 
-CVE-2026-59890: https://github.com/pypa/setuptools/commit/dd9f436a36486b4cb8a4c70a2321548b0be09b8f
+Ubuntu already fixes CVE-2026-59890 and CVE-2025-47273; preserve those sources.
 GHSA-xmj3-9gf7-h52w: https://github.com/pypa/setuptools/commit/6d07b8d17890dda58d944ac51e58f54af92d52af
 """
 
@@ -18,28 +18,6 @@ import tempfile
 import zipfile
 
 
-MATCHER = '''class _NormalizedMatcher:
-    """Match manifest paths in canonical Unicode form (CVE-2026-59890)."""
-
-    def __init__(self, pattern: re.Pattern) -> None:
-        self._pattern = pattern
-
-    def match(self, path):
-        return self._pattern.match(unicode_utils.normalize(path))
-
-    def search(self, path):
-        return self._pattern.search(unicode_utils.normalize(path))
-
-
-'''
-
-NORMALIZE = '''def normalize(text):
-    """Return canonical NFC text (CVE-2026-59890)."""
-    return unicodedata.normalize('NFC', text) if isinstance(text, str) else text
-
-
-'''
-
 NAMESPACE = '''def _resolve_namespace_dir(destination_eggdir, mod):
     """Resolve a dotted module inside the egg (GHSA-xmj3-9gf7-h52w)."""
     parts = mod.split('.')
@@ -55,21 +33,6 @@ NAMESPACE = '''def _resolve_namespace_dir(destination_eggdir, mod):
 '''
 
 PATCHES = {
-    'setuptools/command/egg_info.py': (
-        '3eb6ba1c0903a524e038ce7408352b5a7c1a00d5dd62e6460cba72d7c859b8d5',
-        [
-            ('def translate_pattern(glob):', MATCHER + 'def translate_pattern(glob):'),
-            ("    pat = ''\n", "    pat = ''\n    glob = unicode_utils.normalize(glob)\n"),
-            (
-                'return re.compile(pat, flags=re.MULTILINE | re.DOTALL)',
-                'return _NormalizedMatcher(re.compile(pat, flags=re.MULTILINE | re.DOTALL))',
-            ),
-        ],
-    ),
-    'setuptools/unicode_utils.py': (
-        '68e385a38246c00b2206db46603b2a152ed8a9641e6768fa0d6882b9cb51ff4d',
-        [('def filesys_decode(path):', NORMALIZE + 'def filesys_decode(path):')],
-    ),
     'setuptools/wheel.py': (
         '36862e1f36da8cd1a6f67fc999ae2aebeb34ca38e052be9468e02b05252f08b3',
         [
@@ -81,8 +44,11 @@ PATCHES = {
         ],
     ),
 }
-HIGH_PATH = 'setuptools/package_index.py'
-HIGH_HASH = 'b5324e4c217dc49d3fa22d13b552a2106394003bd4b08ba6c815e1de4ff341d1'
+PRESERVED = {
+    'setuptools/command/egg_info.py': 'e3c7a7ec71f2452fa6fbc2cc7fea685cb2f8cb4173b79ffc482011c9a6edb36e',
+    'setuptools/unicode_utils.py': '415cabc89254ad01a034af2a1dd57f2bccf62f18d19bb94f6a2ddbe5421a2218',
+    'setuptools/package_index.py': 'b5324e4c217dc49d3fa22d13b552a2106394003bd4b08ba6c815e1de4ff341d1',
+}
 RECORD = 'setuptools-68.1.2.dist-info/RECORD'
 
 
@@ -132,8 +98,9 @@ def wheel_plan(path):
     data = path.read_bytes()
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         rows = check_record(archive)
-        if sha(archive.read(HIGH_PATH)) != HIGH_HASH:
-            raise ValueError('wheel: Ubuntu CVE-2025-47273 source identity changed')
+        for name, expected in PRESERVED.items():
+            if sha(archive.read(name)) != expected:
+                raise ValueError(f'wheel: Ubuntu security source identity changed: {name}')
         replacements = {name: convert(name, archive.read(name)) for name in PATCHES}
         if all(archive.read(name) == body for name, body in replacements.items()):
             return data
@@ -185,8 +152,12 @@ def main():
     wheel = args.wheel
     if wheel.is_symlink() or wheel.name != 'setuptools-68.1.2-py3-none-any.whl':
         raise ValueError('expected the exact regular Ubuntu setuptools wheel')
-    if sha((root / HIGH_PATH).read_bytes()) != HIGH_HASH:
-        raise ValueError('Ubuntu CVE-2025-47273 source identity changed')
+    for name, expected in PRESERVED.items():
+        path = root / name
+        if path.is_symlink() or not path.resolve(strict=True).is_relative_to(root):
+            raise ValueError(f'{name}: unsafe target')
+        if sha(path.read_bytes()) != expected:
+            raise ValueError(f'Ubuntu security source identity changed: {name}')
     plan = []
     for name in PATCHES:
         path = root / name

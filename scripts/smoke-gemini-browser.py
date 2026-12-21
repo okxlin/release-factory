@@ -110,9 +110,9 @@ def main(image, variant):
                     files_path = "/api/files/" if re.search(r"\blocation\s+/api\s*\{", config) else "/files/"
                 else:
                     # Selkies 2.3 replaces Nginx with its native HTTPS and file server.
-                    # https://github.com/selkies-project/selkies/blob/17d85ae9b882af28f238d512124eae129dd1697a/crates/selkies/src/files/mod.rs
+                    # https://github.com/selkies-project/selkies/blob/2.3.1/crates/selkies/src/files/mod.rs
                     native = docker("exec", name, "selkies", "--version")
-                    assert re.match(r"^selkies 2\.3\.0 \(", native.stdout), "Unreviewed Selkies desktop provider"
+                    assert re.match(r"^selkies 2\.3\.[01] \(", native.stdout), "Unreviewed Selkies desktop provider"
                     files_path = "/api/files/"
                 files_url = "https://127.0.0.1:3001" + files_path
                 docker("exec", name, "sh", "-c", "printf '%s' 'release-factory files smoke' > /config/Desktop/rf-smoke.txt")

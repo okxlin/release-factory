@@ -5,6 +5,7 @@ These unmodified TypeScript files are copied from the official OpenClaw reposito
 - [v2026.11.3, commit 847611dcaa3bf0e2783335f961dd1fd0580e4d9f](https://github.com/openclaw/openclaw/tree/847611dcaa3bf0e2783335f961dd1fd0580e4d9f).
 - [v2026.11.6, commit 06afb10d3272cc9deaf38ca6a3b7b839d5935638](https://github.com/openclaw/openclaw/tree/06afb10d3272cc9deaf38ca6a3b7b839d5935638).
 - [v2026.12.12, commit 7ee53dbe2ecd10dd503a769da5d1395b4fa25e36](https://github.com/openclaw/openclaw/tree/7ee53dbe2ecd10dd503a769da5d1395b4fa25e36).
+- [v2026.12.16, commit 012a4574c4f1eb233ebdcdf75fc0b4fcd9786c76](https://github.com/openclaw/openclaw/tree/012a4574c4f1eb233ebdcdf75fc0b4fcd9786c76).
 
 `sources.json` records every source path and SHA-256. The regression checks the
 hash before compiling a temporary copy, then exercises the actual MCP HTTP/SSE

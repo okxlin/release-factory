@@ -39,18 +39,29 @@ The 2026-12-16 refresh updates ws to 8.23.2 (MIT) for the additional denial
 of service fixes. Its Node requirement, CommonJS/ESM exports and dependency
 graph remain unchanged, and the exact npm-generated lock records its integrity.
 
-Paseo remains at 0.3.1 for this maintenance. The 2026-12-16 review of the
+Paseo remains at 0.3.1 for this maintenance. The 2026-12-21 review of the
 official latest release,
-[0.21.5](https://github.com/getpaseo/paseo/releases/tag/v0.21.5), confirms it still removes the
+[0.22.1](https://github.com/getpaseo/paseo/releases/tag/v0.22.1), confirms it still removes the
 daemon-start deployment options used by this image, including `--foreground`,
 `--listen`, `--no-relay`, `--web-ui` and `--hostnames`. Its CLI reports
 `REMOVED_LAUNCH_OPTION` and directs foreground deployments to `daemon run`
 with environment/configuration overrides. Updating the daemon requires a
 separate migration of the supervised startup, authentication and health contract.
-The reviewed source is commit `64cadf189b75995e11d61016ea9b2ec940967a97`.
+The reviewed source is commit `81466668f3492d29ab4586eb1f91632fa9b889f5`.
+The npm CLI artifact was verified against its registry integrity before review
+(SHA-256 `314d41e7fe98d97c8a8855b5176dd85222cb8b4d5b1bd32ef02b8895fe7daa36`).
+This release also changes the upstream license to Apache-2.0; the image keeps
+the license matching its distributed 0.3.1 runtime.
 The current locked production graph passes the high-severity audit gate with
 zero high or critical findings; the existing three low and three moderate
 dependency findings remain recorded below.
+
+The 2026-12-21 compatible refresh updates ws to
+[8.23.4](https://registry.npmjs.org/ws/8.23.4) (MIT) without changing the ws 8
+API or its Node requirement. All 280 installed packages have verified registry
+signatures, and the node-pty, Parcel watcher and sherpa-onnx native imports,
+Paseo 0.3.1 CLI version and authentication/deployment contract checks pass.
+The high-severity audit threshold and all native image smoke gates remain.
 
 The remaining UUID buffer-boundary advisory
 <https://github.com/advisories/GHSA-w5hq-g745-h8pq> affects v3/v5/v6 calls with an

@@ -54,6 +54,10 @@
     {
       "module": "github.com/go-jose/go-jose/v4",
       "version_arg": "SING_BOX_GO_JOSE_VERSION"
+    },
+    {
+      "module": "github.com/go-chi/chi/v5",
+      "version_arg": "SING_BOX_CHI_VERSION"
     }
   ],
   "go_version_arg": "GO_VERSION"

@@ -112,7 +112,7 @@ if (root?.dependencies?.["@getpaseo/cli"] !== "0.3.1") {
 if (lock.packages?.["node_modules/@getpaseo/cli"]?.version !== "0.3.1") {
   throw new Error("package-lock does not resolve @getpaseo/cli 0.3.1");
 }
-for (const [name, version] of [["cross-spawn", "7.1.2"], ["ws", "8.23.2"]]) {
+for (const [name, version] of [["cross-spawn", "7.1.2"], ["ws", "8.23.4"]]) {
   if (packageJson.overrides?.[name] !== version) {
     throw new Error(`package.json must pin the ${name} security override to ${version}`);
   }

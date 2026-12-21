@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const targets = [
   {relative: 'node_modules/body-parser', name: 'body-parser', from: '2.3.0', version: '2.4.0'},
   {relative: 'node_modules/follow-redirects', name: 'follow-redirects', from: ['1.16.0', '1.16.2'], version: '1.16.3'},
-  {relative: 'lib/vscode/node_modules/ws', name: 'ws', from: ['8.21.0', '8.23.1'], version: '8.23.2'},
+  {relative: 'lib/vscode/node_modules/ws', name: 'ws', from: ['8.21.0', '8.23.1', '8.23.2'], version: '8.23.4'},
   {relative: 'lib/vscode/node_modules/zod', name: 'zod', from: '4.4.3', version: '4.6.7', api: 'v4'},
   {relative: 'lib/vscode/node_modules/@vscode/sandbox-runtime/node_modules/zod', name: 'zod', from: '3.25.76', version: '4.6.7', api: 'v3'},
 ];
@@ -28,9 +29,21 @@ function codeServerTargets(root) {
     fs.lstatSync(path.join(root, relative), {throwIfNoEntry: false}));
   assert.equal(present.length, 1, 'unreviewed Copilot SDK layout');
   if (present[0] === microsoft) {
-    const version = packageAt(path.join(root, microsoft), '@microsoft/copilot-sdk').version;
-    assert.ok(['2.0.3', '2.0.10-unstable.48192117278.g64d038d'].includes(version),
+    const directory = path.join(root, microsoft);
+    const sdk = packageAt(directory, '@microsoft/copilot-sdk');
+    const version = sdk.version;
+    assert.ok(['2.0.3', '2.0.10-unstable.48192117278.g64d038d',
+      '2.0.12-unstable.49385676310.g5d55d6d'].includes(version),
       `unreviewed Microsoft Copilot SDK version: ${version}`);
+    if (version === '2.0.12-unstable.49385676310.g5d55d6d') {
+      assert.equal(sdk.dependencies?.zod, '4.6.7', 'unreviewed Microsoft Copilot SDK Zod dependency');
+      assert.equal(fs.lstatSync(path.join(directory, 'node_modules/zod'), {throwIfNoEntry: false}),
+        undefined, 'unreviewed Microsoft Copilot SDK Zod layout');
+      const require = createRequire(path.join(directory, 'package.json'));
+      assert.equal(require.resolve('zod/package.json'), path.join(root, 'lib/vscode/node_modules/zod/package.json'),
+        'unreviewed Microsoft Copilot SDK Zod resolution');
+      return [...targets]; // This reviewed SDK shares VS Code's already selected Zod tree.
+    }
   }
   return [...targets, {relative: present[0] + '/node_modules/zod', name: 'zod',
     from: present[0] === legacy ? '4.3.6' : '4.6.7', version: '4.6.7', api: 'v4'}];
@@ -74,7 +87,7 @@ export function verifyEditorConfigDeps(directory) {
     const minimatchRequire = createRequire(path.join(minimatchDirectory, 'package.json'));
     const braceDirectory = path.join(consumerDirectory, 'node_modules/brace-expansion');
     assert.ok(minimatchRequire.resolve('brace-expansion').startsWith(braceDirectory + path.sep));
-    assert.equal(JSON.parse(fs.readFileSync(path.join(braceDirectory, 'package.json'))).version, '5.1.4');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(braceDirectory, 'package.json'))).version, '5.1.6');
     const braceRequire = createRequire(path.join(braceDirectory, 'package.json'));
     const balancedDirectory = path.join(braceDirectory, 'node_modules/balanced-match');
     assert.ok(braceRequire.resolve('balanced-match').startsWith(balancedDirectory + path.sep));
@@ -350,7 +363,7 @@ export function patchCodeServerDeps(root, staging, extensions, requested) {
   if (editorConfig) selected.push({
     relative: 'extensions/editorconfig.editorconfig-0.18.2-universal/node_modules/editorconfig/node_modules/brace-expansion',
     directory: path.join(editorConfig, 'node_modules/editorconfig/node_modules/brace-expansion'),
-    name: 'brace-expansion', from: '5.0.5', version: '5.1.4',
+    name: 'brace-expansion', from: ['5.0.5', '5.1.4'], version: '5.1.6',
   });
   // Validate all targets and sources before constructing or replacing any tree.
   const plans = selected.map(target => {
