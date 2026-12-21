@@ -84,6 +84,31 @@ the production audit, daemon startup, Puppeteer/CDP, native image-processing, an
 profile persistence checks before publication. Build inputs record the resolved
 source commit and base image digest for each candidate.
 
+The 2026-12-21 refresh pins MCP SDK 1.32.3 and Puppeteer Core 26.3.0.
+Puppeteer's release adds WebSocket response-header handling and fixes BiDi and
+locator behavior; the existing Node >= 22.12, ESM and CDP APIs remain supported.
+The SDK keeps its MIT license and Puppeteer its Apache-2.0 license. Native sharp
+loading, a PNG transform, and Puppeteer/stealth wrapping pass with the production
+lock; desktop and persisted-profile behavior remain image smoke requirements.
+
+- <https://registry.npmjs.org/@modelcontextprotocol/sdk/1.32.3>
+- <https://github.com/puppeteer/puppeteer/releases/tag/puppeteer-core-v26.3.0>
+
+The three mirrored workstation tool builders also pin GitHub CLI 2.108.0's
+official source archive, SHA-256
+`930990fcedc2df8f434a0552c84619465bae4934713c04a5dc8286e5027d7b99`.
+Its MIT license is retained by the existing build. This release fixes filename
+option injection in `codespace cp` and cross-extension manifest redirection in
+`extension upgrade`; its Go 1.27.5 toolchain matches the pinned build toolchain.
+The existing module overrides advance to x/net 0.65.0, x/crypto 0.62.0,
+x/mod 0.44.0, x/sys 0.51.0 and gRPC 1.86.0 from official Go module metadata.
+They require Go 1.26 and retain their existing BSD-3-Clause/Apache-2.0 licenses.
+Exact build-information checks and forbidden-package checks remain required.
+
+- <https://github.com/cli/cli/releases/tag/v2.108.0>
+- <https://github.com/cli/cli/security/advisories/GHSA-jxhj-jfw3-9f2v>
+- <https://github.com/cli/cli/security/advisories/GHSA-pm92-hqc9-6v6p>
+
 The 2026-12-09 production audit passes the existing high threshold and reports
 five moderate entries from glob through rimraf and the user-data-dir/preferences
 plugin chain. The reviewed cleanup call supplies `maxBusyTries` but no `ignore`
@@ -123,6 +148,18 @@ the desktop and file endpoints before publication.
 - <https://github.com/linuxserver/docker-baseimage-selkies/blob/8635003612f8d24fab6f627b684e96cd3a9880aa/Dockerfile>
 - <https://github.com/selkies-project/selkies/blob/17d85ae9b882af28f238d512124eae129dd1697a/crates/selkies/src/files/mod.rs>
 - <https://github.com/selkies-project/selkies/blob/17d85ae9b882af28f238d512124eae129dd1697a/crates/selkies/src/http/auth.rs>
+
+Chrome `159.0.8154.112-1-ls147` now carries Selkies 2.3.1. Its official GNU
+bundle retains `/opt/selkies/bin/selkies` and the `selkies session` service.
+The reviewed authentication source is unchanged from 2.3.0, and the file listing
+and download routes remain in place. Accept only the reviewed 2.3.0 and 2.3.1
+versions; keep rejecting unknown patches, paths, service entries, missing files,
+wrong download contents and unauthenticated or wrong-password requests.
+
+- <https://github.com/linuxserver/docker-baseimage-selkies/blob/ac34b81782a20144f4053fae4bba8b7f6001b4d6/Dockerfile>
+- <https://github.com/selkies-project/selkies/releases/tag/2.3.1>
+- <https://github.com/selkies-project/selkies/blob/2.3.1/crates/selkies/src/files/mod.rs>
+- <https://github.com/selkies-project/selkies/blob/2.3.1/crates/selkies/src/http/auth.rs>
 
 - <https://nginx.org/en/security_advisories.html>
 - <https://nginx.org/en/docs/configure.html>

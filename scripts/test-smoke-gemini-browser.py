@@ -70,6 +70,17 @@ class FileBrowserTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "Unreviewed Selkies"):
             self.run_smoke("/api/files/", provider="selkies", version="selkies 3.0.0 (native)")
 
+    def test_selkies_231_native_server_preserves_file_contract(self):
+        self.assertEqual(self.run_smoke("/api/files/", provider="selkies",
+                                       version="selkies 2.3.1 (pixelflux, pcmflux)"), [
+            "https://127.0.0.1:3001/api/files/",
+            "https://127.0.0.1:3001/api/files/rf-smoke.txt",
+        ] * 2)
+
+    def test_unreviewed_native_patch_version_fails(self):
+        with self.assertRaisesRegex(AssertionError, "Unreviewed Selkies"):
+            self.run_smoke("/api/files/", provider="selkies", version="selkies 2.3.2 (native)")
+
     def test_missing_native_file_still_fails(self):
         with self.assertRaisesRegex(AssertionError, "did not list"):
             self.run_smoke("/api/files/", provider="selkies", listing="empty directory")
