@@ -3,7 +3,7 @@
 This image bundles the Linux runtime artifacts of OpenCode 1.19.6, released at
 https://github.com/anomalyco/opencode/releases/tag/v1.19.6 from source commit
 `f4e363c8295fa90a03dddc451882fffe8fbce357`.
-This remains the stable V1 npm `latest` baseline as of 2026-12-16; GitHub's
+This remains the stable V1 npm `latest` baseline as of 2026-12-21; GitHub's
 latest release is V2, which has a different plugin contract.
 
 The package lock pins the platform packages and their npm integrity values.
@@ -21,7 +21,7 @@ license and source are available at
 https://github.com/Tarquinen/opencode-dynamic-context-pruning.
 
 The default DCP cache pins `seroval` to 1.9.4, `toml` to 5.0.1,
-`zod` to 4.6.7, Babel core to 7.29.13 and `cross-spawn` to 7.1.2 (all MIT)
+`zod` to 4.6.7, Babel core to 7.29.21 and `cross-spawn` to 7.1.2 (all MIT)
 through npm overrides.
 These retain the reviewed serializer, TOML parser and Zod security policy for
 the updated DCP release, and keep its TUI compiler on Babel 7.
@@ -102,6 +102,16 @@ these advisories when updating OpenCode, DCP or OpenTUI.
 The native amd64 baseline also passes authenticated serve health, rejects
 unauthenticated `/config` with 401, and loads DCP 3.2.2's `compress` server and
 permission hooks. Full image, persistence and native arm64 gates remain in CI.
+
+The 2026-12-21 compatible refresh advances Babel core to
+[7.29.21](https://registry.npmjs.org/@babel/core/7.29.21) (MIT) within major 7.
+All five distributed DCP 3.2.2 TSX files compile through the real OpenTUI Solid
+transformer with its universal renderer and module-resolution callback.
+All 135 installed default-cache packages have verified registry signatures.
+The production graph retains seven moderate audit nodes and zero high or
+critical findings; the previously documented Effect, Glob and Minimatch
+advisories remain visible. OpenCode V1 and DCP are already at their official
+npm latest versions, and their native baseline and plugin contracts are unchanged.
 
 Update the version and both optional dependencies together, then regenerate the
 lock with `npm install --package-lock-only --ignore-scripts`. Verify both native

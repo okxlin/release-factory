@@ -9,7 +9,7 @@ and the existing high-severity audit threshold are checked before replacement.
   qs, content-type and iconv-lite versions.
 - [follow-redirects 1.16.3](https://www.npmjs.com/package/follow-redirects/v/1.16.3): MIT.
   Fixes [GHSA-mrwp-f3q8-3g9p](https://github.com/advisories/GHSA-mrwp-f3q8-3g9p).
-- [ws 8.23.2](https://registry.npmjs.org/ws/8.23.2): MIT, Node 10 or later,
+- [ws 8.23.4](https://registry.npmjs.org/ws/8.23.4): MIT, Node 10 or later,
   no production dependencies. Replaces VS Code's reviewed 8.21.0 package at
   `lib/vscode/node_modules/ws` and fixes the automatic-Pong memory exhaustion
   advisory [GHSA-37g9-w4hg-h9qr](https://github.com/websockets/ws/security/advisories/GHSA-37g9-w4hg-h9qr).
@@ -18,7 +18,7 @@ and the existing high-severity audit threshold are checked before replacement.
   callbacks while sending 64 Ping frames to verify the default bounded Pong
   queue closes the abusive connection. The original 8.21.0 consumer fails
   this check; unknown versions stop replacement and rollback remains intact.
-- [brace-expansion 5.1.4](https://www.npmjs.com/package/brace-expansion/v/5.1.4): MIT.
+- [brace-expansion 5.1.6](https://www.npmjs.com/package/brace-expansion/v/5.1.6): MIT.
   Replaces EditorConfig's 5.0.5 with its complete nested balanced-match 4.0.4
   dependency. It fixes CVE-2026-13149, CVE-2026-14257, CVE-2026-69152,
   CVE-2026-102276 and CVE-2026-102278 within minimatch's declared `^5.0.5` range.
@@ -97,3 +97,26 @@ entry points, Node requirements and dependency graphs. The upstream release
 notes describe additional archive traversal rejection and WebSocket denial
 of service fixes. The locked ws replacement also accepts the previously
 reviewed 8.23.1 tree so an already-patched installation can be upgraded.
+
+The 2026-12-21 refresh advances ws to 8.23.4, brace-expansion to 5.1.6 and
+[tar to 8.1.12](https://registry.npmjs.org/tar/8.1.12) within their reviewed
+majors. The exact npm-generated locks retain integrity values; brace-expansion
+still resolves balanced-match 4.0.4. All 60 installed replacement packages have
+verified registry signatures and the complete graph has zero audit findings.
+The real EditorConfig parser, CJS/ESM bounded brace expansion, WebSocket
+echo/heartbeat and bounded automatic-Pong protection, SDK archive extraction
+containment and FTP listing/download regressions pass with these versions.
+
+The official
+[code-server 4.151.0 Linux amd64 artifact](https://github.com/coder/code-server/releases/download/v4.151.0/code-server-4.151.0-linux-amd64.tar.gz)
+has SHA-256 `91df6a8166151ff511b353a9e6b55eb07ac510c72f22d1ec2b6283e97a3bdd1a`.
+It ships the MIT-licensed Microsoft Copilot SDK exactly
+`2.0.12-unstable.49385676310.g5d55d6d`, which declares Zod 4.6.7 and resolves
+VS Code's shared `lib/vscode/node_modules/zod` rather than a nested SDK copy.
+The guard accepts this exact version and declaration, requires the reviewed
+shared resolution, and rejects an unexpected nested Zod tree. Other SDK
+versions, including stable 2.0.12 and near-matching unstable builds, still fail
+before mutation. Previous reviewed SDK releases retain their nested layout.
+The extracted release passes Express, redirects, Zod CJS/ESM and Sandbox Runtime
+checks after replacement; repeated replacement preserves the dependency-tree
+hash. Both native image builds and image vulnerability scans remain CI gates.

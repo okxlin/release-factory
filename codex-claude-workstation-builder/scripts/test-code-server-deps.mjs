@@ -194,7 +194,7 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
       };
       patch();
     } finally {fs.renameSync = rename;}
-    assert.equal(JSON.parse(fs.readFileSync(bracePackage)).version, '5.1.4');
+    assert.equal(JSON.parse(fs.readFileSync(bracePackage)).version, '5.1.6');
     const sandboxPackage = JSON.parse(fs.readFileSync(path.join(root,
       'lib/vscode/node_modules/@vscode/sandbox-runtime/node_modules/zod/package.json')));
     assert.equal(sandboxPackage.main, './v3/index.cjs');
@@ -224,17 +224,35 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
     console.log('Verified custom extension omission remains supported');
 
     // Reviewed code-server releases bundle these exact Microsoft SDK versions.
-    // Both integrity-verified releases retain Zod 4.6.7 at this consumer path.
+    // The newest reviewed SDK resolves VS Code's hoisted Zod 4.6.7 tree.
     const legacySdk = path.join(vscode, 'node_modules/@github/copilot-sdk');
     const microsoftSdk = path.join(vscode, 'node_modules/@microsoft/copilot-sdk');
     fs.mkdirSync(path.dirname(microsoftSdk), {recursive: true});
     fs.renameSync(legacySdk, microsoftSdk);
     const sdkManifest = path.join(microsoftSdk, 'package.json');
-    for (const version of ['2.0.3', '2.0.10-unstable.48192117278.g64d038d']) {
-      fs.writeFileSync(sdkManifest, JSON.stringify({name: '@microsoft/copilot-sdk', version}));
+    for (const version of ['2.0.3', '2.0.10-unstable.48192117278.g64d038d',
+      '2.0.12-unstable.49385676310.g5d55d6d']) {
+      const hoisted = version === '2.0.12-unstable.49385676310.g5d55d6d';
+      const nestedZod = path.join(microsoftSdk, 'node_modules/zod');
+      const movedZod = path.join(temporary, 'previous-sdk-zod');
+      if (hoisted) fs.renameSync(nestedZod, movedZod);
+      fs.writeFileSync(sdkManifest, JSON.stringify({name: '@microsoft/copilot-sdk', version,
+        ...(hoisted ? {dependencies: {zod: '4.6.7'}} : {})}));
       const reviewedSdk = fs.readFileSync(sdkManifest);
+      if (hoisted) {
+        const beforeUnknownZod = trees();
+        fs.renameSync(movedZod, nestedZod);
+        assert.throws(patch, /unreviewed Microsoft Copilot SDK Zod layout/);
+        fs.renameSync(nestedZod, movedZod);
+        fs.writeFileSync(sdkManifest, JSON.stringify({name: '@microsoft/copilot-sdk', version,
+          dependencies: {zod: '4.6.8'}}));
+        assert.throws(patch, /unreviewed Microsoft Copilot SDK Zod dependency/);
+        fs.writeFileSync(sdkManifest, reviewedSdk);
+        assert.deepEqual(trees(), beforeUnknownZod);
+      }
       const beforeUnknownSdk = trees();
-      for (const unknownVersion of ['2.0.4', '2.0.10', '2.0.10-unstable.48192117278.g64d038e']) {
+      for (const unknownVersion of ['2.0.4', '2.0.10', '2.0.10-unstable.48192117278.g64d038e',
+        '2.0.12', '2.0.12-unstable.49385676310.g5d55d6e']) {
         fs.writeFileSync(sdkManifest, JSON.stringify({name: '@microsoft/copilot-sdk', version: unknownVersion}));
         assert.throws(patch, /unreviewed Microsoft Copilot SDK version/);
         fs.writeFileSync(sdkManifest, reviewedSdk);
@@ -247,7 +265,8 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
       const migratedTrees = trees();
       patch();
       assert.deepEqual(trees(), migratedTrees);
-      assert.equal(JSON.parse(fs.readFileSync(path.join(microsoftSdk, 'node_modules/zod/package.json'))).version, '4.6.7');
+      const resolvedZod = hoisted ? path.join(vscode, 'node_modules/zod') : nestedZod;
+      assert.equal(JSON.parse(fs.readFileSync(path.join(resolvedZod, 'package.json'))).version, '4.6.7');
     }
     console.log('Verified Microsoft Copilot SDK layout, rejection of unknown or duplicate SDKs, and idempotency');
   } finally {fs.rmSync(temporary, {recursive: true, force: true});}

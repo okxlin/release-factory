@@ -1,6 +1,6 @@
 # codex-claude-workstation Dockerfile v2
 # Ubuntu 24.04 base, linux/amd64 and linux/arm64
-ARG GO_TOOLS_IMAGE=docker.io/library/golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
+ARG GO_TOOLS_IMAGE=docker.io/library/golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e
 FROM ${GO_TOOLS_IMAGE} AS workstation-go-tools
 ARG ACTIONLINT_VERSION=1.7.12
 ARG ACTIONLINT_SOURCE_SHA256=454800bd4f854592bcfe79b161f71d56e35940eb7016e48a26dd356adc9d400a
@@ -29,7 +29,7 @@ ARG RUST_VERSION=stable
 ARG BUN_VERSION=latest
 ARG DENO_VERSION=latest
 ARG ACTIONLINT_VERSION=1.7.12
-ARG CODE_SERVER_TAR_VERSION=8.1.9
+ARG CODE_SERVER_TAR_VERSION=8.1.12
 # CI overrides these proxy inputs from the upstream resolver; defaults keep
 # standalone local builds reproducible when no build arguments are supplied.
 ARG MIHOMO_VERSION=1.19.35
@@ -162,7 +162,7 @@ RUN curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash - \
 
 # Backport Ubuntu's complete setuptools tree and wheel before pipx can seed it.
 COPY setuptools-security/ /tmp/setuptools-security/
-RUN setuptools_ubuntu_version=68.1.2-2ubuntu1.2 \
+RUN setuptools_ubuntu_version=68.1.2-2ubuntu1.3 \
     && for setuptools_package in python3-setuptools python3-setuptools-whl python3-pkg-resources; do \
         test "$(dpkg-query -W -f='${Version}' "${setuptools_package}")" = "${setuptools_ubuntu_version}" || exit 1; \
     done \

@@ -7,7 +7,7 @@
     "dcpSerovalVersion": "1.9.4",
     "dcpTomlVersion": "5.0.1",
     "dcpZodVersion": "4.6.7",
-    "dcpBabelVersion": "7.29.13",
+    "dcpBabelVersion": "7.29.21",
     "dcpCrossSpawnVersion": "7.1.2"
   },
   "optionalDependencies": {
