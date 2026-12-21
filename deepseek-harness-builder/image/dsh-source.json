@@ -1,8 +1,8 @@
 {
-  "version": "0.3.0-rc.2",
+  "version": "0.3.0-rc.4",
   "repository": "deepseek-ai/deepseek-harness",
-  "ref": "dsh-v0.3.0-rc.2",
-  "commit": "3c8592f5417a5cb74e52832ac656260f3a3b58ee",
-  "archiveSha256": "a467ded492c002ec560c745b571e9e2461ee84c1fddd9ee02371c6d3f9487cac",
-  "archiveUrl": "https://codeload.github.com/deepseek-ai/deepseek-harness/tar.gz/3c8592f5417a5cb74e52832ac656260f3a3b58ee"
+  "ref": "dsh-v0.3.0-rc.4",
+  "commit": "22a53e17f6b4c38096bfa655da76c46f2f9887b3",
+  "archiveSha256": "98406bd300c209064af3494480edc37e9d8d8804592b663e62b1d8e710a99c1d",
+  "archiveUrl": "https://codeload.github.com/deepseek-ai/deepseek-harness/tar.gz/22a53e17f6b4c38096bfa655da76c46f2f9887b3"
 }

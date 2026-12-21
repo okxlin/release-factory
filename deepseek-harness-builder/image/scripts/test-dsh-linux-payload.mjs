@@ -45,15 +45,18 @@ function verifyLinuxConsumer() {
 }
 
 assert.equal(process.platform, 'linux')
+const runtime = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
+const expectedBytes = { '0.3.0-rc.2': 164909, '0.3.0-rc.4': 172750 }
+assert.ok(Object.hasOwn(expectedBytes, runtime.version), 'the runtime must have a reviewed payload')
 const before = await hashes(packageRoot)
 const preview = await pruneWindowsAnimator(root)
 assert.equal(preview.files, 26)
-assert.equal(preview.bytes, 164909)
+assert.equal(preview.bytes, expectedBytes[runtime.version])
 assert.deepEqual(await hashes(packageRoot), before, 'preview must not change any package bytes')
 verifyLinuxConsumer()
 
 const stage = await mkdtemp(join(tmpdir(), 'dsh-linux-payload-'))
-console.log(`[dsh-payload-test] fixtures source=${packageRoot} target=${stage} cases=7`)
+console.log(`[dsh-payload-test] fixtures source=${packageRoot} target=${stage} cases=9`)
 try {
   async function rejectsWithoutWrites(name, mutate, pattern) {
     const fixture = join(stage, name)
@@ -66,6 +69,15 @@ try {
     await assert.rejects(pruneWindowsAnimator(fixture, { apply: true }), pattern)
     assert.deepEqual(await hashes(fixture), unchanged, `${name} must fail before writing`)
   }
+  await rejectsWithoutWrites('unknown-runtime', async (path, fixture) => {
+    const manifest = { ...runtime, version: '0.3.0-unknown', dependencies: { '@deepseek-ai/dsh': '0.3.0-unknown' } }
+    await writeFile(join(fixture, 'package.json'), JSON.stringify(manifest))
+  }, /unreviewed DeepSeek Harness runtime identity/)
+  await rejectsWithoutWrites('runtime-dependency-mismatch', async (path, fixture) => {
+    const version = runtime.version === '0.3.0-rc.2' ? '0.3.0-rc.4' : '0.3.0-rc.2'
+    const manifest = { ...runtime, dependencies: { ...runtime.dependencies, '@deepseek-ai/dsh': version } }
+    await writeFile(join(fixture, 'package.json'), JSON.stringify(manifest))
+  }, /unreviewed DeepSeek Harness runtime identity/)
   await rejectsWithoutWrites('unknown-version', async path => {
     const manifest = JSON.parse(await readFile(join(path, 'package.json'), 'utf8'))
     manifest.version = '0.3.0-unknown'
@@ -97,7 +109,7 @@ try {
   verifyLinuxConsumer()
   assert.equal((await pruneWindowsAnimator(root, { apply: true })).status, 'already absent')
   assert.deepEqual(await hashes(packageRoot), retained, 'a second prune must not change retained bytes')
-  console.log('[dsh-payload-test] actual Linux consumer, build branch, byte preservation, idempotence and 7 rejection controls passed')
+  console.log('[dsh-payload-test] actual Linux consumer, build branch, byte preservation, idempotence and 9 rejection controls passed')
 } finally {
   await rm(stage, { recursive: true, force: true })
 }
