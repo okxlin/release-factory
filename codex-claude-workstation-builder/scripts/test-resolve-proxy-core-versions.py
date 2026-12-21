@@ -122,6 +122,24 @@ class ProxyCoreResolverTests(unittest.TestCase):
             "1.83.2",
         )
 
+    def test_selects_patched_chi_for_the_sing_box_builder(self):
+        list_url = "https://proxy.golang.org/github.com/go-chi/chi/v5/@v/list"
+        mod_url = "https://proxy.golang.org/github.com/go-chi/chi/v5/@v/v5.5.0.mod"
+        client = FakeClient(
+            text_responses={
+                list_url: "v5.2.5\nv5.3.0\nv5.5.0\nv5.6.0-rc.1\n",
+                mod_url: "module github.com/go-chi/chi/v5\n\ngo 1.24\n",
+            }
+        )
+        version = RESOLVER.latest_compatible_module_version(
+            client, "github.com/go-chi/chi/v5", (1, 27, 5)
+        )
+        self.assertEqual(version, "5.5.0")
+        self.assertEqual(
+            RESOLVER.render_build_args({"SING_BOX_CHI_VERSION": version}),
+            "SING_BOX_CHI_VERSION=5.5.0",
+        )
+
     def test_rendered_build_args_are_safe_and_complete(self):
         values = {
             "MIHOMO_VERSION": "1.2.3",
@@ -149,9 +167,10 @@ class ProxyCoreResolverTests(unittest.TestCase):
             [item["name"] for item in policy["github_releases"]],
             ["mihomo", "sing-box", "Xray"],
         )
-        self.assertEqual(len(policy["go_modules"]), 7)
+        self.assertEqual(len(policy["go_modules"]), 8)
         self.assertIn({"module": "golang.org/x/mod", "version_arg": "PROXY_X_MOD_VERSION"}, policy["go_modules"])
         self.assertIn({"module": "github.com/go-jose/go-jose/v4", "version_arg": "SING_BOX_GO_JOSE_VERSION"}, policy["go_modules"])
+        self.assertIn({"module": "github.com/go-chi/chi/v5", "version_arg": "SING_BOX_CHI_VERSION"}, policy["go_modules"])
         grpc_policy = next(item for item in policy["go_modules"] if item["module"] == "google.golang.org/grpc")
         self.assertEqual(grpc_policy["max_version"], "1.85.0")
         compress_policy = next(item for item in policy["go_modules"] if item["module"] == "github.com/klauspost/compress")

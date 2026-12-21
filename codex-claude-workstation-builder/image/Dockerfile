@@ -35,9 +35,9 @@ ARG CODE_SERVER_TAR_VERSION=8.1.12
 ARG MIHOMO_VERSION=1.19.35
 ARG MIHOMO_SOURCE_REF=af0c8cd6fe314e01cad8bb6bfbe3df717262a1a0
 ARG MIHOMO_SOURCE_SHA256=d30a404516000f336457e2e06af3b810b9296795e8ec5ff108da38fbb18b5715
-ARG SING_BOX_VERSION=1.14.9
-ARG SING_BOX_SOURCE_REF=45705f2fd5aaece9b64ee55802b5ec04e658c6a0
-ARG SING_BOX_SOURCE_SHA256=04cbbccd0efe6637527e0f2a0843b0f74ef02c3c50283fc8aadaa57298044389
+ARG SING_BOX_VERSION=1.14.10
+ARG SING_BOX_SOURCE_REF=b6687472371b340a3eb800beeba34d899c5df659
+ARG SING_BOX_SOURCE_SHA256=a086893117f8f1605a875ddbf881690ca49860bc3d836b106ae41d17ad86e43c
 ARG XRAY_VERSION=26.11.9
 ARG XRAY_SOURCE_REF=676eaf66f8f05d4d558ee7a74b4736623d3feeb9
 ARG XRAY_SOURCE_SHA256=adccbbb35f9efccae0884bfd46b9d439daee60aa543efa19e775799c74589bab
@@ -49,6 +49,7 @@ ARG PROXY_GRPC_VERSION=1.85.0
 # All three proxy builds share this pin; retain the resolver's argument name.
 ARG MIHOMO_COMPRESS_VERSION=1.20.4
 ARG SING_BOX_GO_JOSE_VERSION=4.1.9
+ARG SING_BOX_CHI_VERSION=5.5.0
 # DHCP has no stable tags; pin the reviewed fix separately from the resolver.
 # https://github.com/advisories/GHSA-jp3c-6v3g-mpxv
 ARG PROXY_DHCP_VERSION=0.0.0-20260719225207-c76316d4aa82
@@ -310,6 +311,7 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
             -require="github.com/klauspost/compress@v${MIHOMO_COMPRESS_VERSION}" \
             -require="github.com/pion/dtls/v3@v${PROXY_DTLS_VERSION}" \
             -require="github.com/go-jose/go-jose/v4@v${SING_BOX_GO_JOSE_VERSION}" \
+            -require="github.com/go-chi/chi/v5@v${SING_BOX_CHI_VERSION}" \
             -require="github.com/insomniacslk/dhcp@v${PROXY_DHCP_VERSION}" \
             -require="golang.org/x/crypto@v${PROXY_X_CRYPTO_VERSION}" \
             -require="golang.org/x/net@v${PROXY_X_NET_VERSION}" \
@@ -335,6 +337,8 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
     && install -m 0755 /tmp/proxy-build/mihomo-bin /usr/local/bin/mihomo \
     && install -m 0755 /tmp/proxy-build/sing-box-bin /usr/local/bin/sing-box \
     && install -Dm 0644 /tmp/proxy-build/sing-box/LICENSE /usr/share/doc/sing-box/LICENSE \
+    && install -Dm 0644 "${GOMODCACHE}/github.com/go-chi/chi/v5@v${SING_BOX_CHI_VERSION}/LICENSE" /usr/share/doc/release-factory-go-tools/sing-box-chi.LICENSE \
+    && test -s /usr/share/doc/release-factory-go-tools/sing-box-chi.LICENSE \
     && for module in "crypto@v${PROXY_X_CRYPTO_VERSION}" "net@v${PROXY_X_NET_VERSION}" \
         "text@v${PROXY_X_TEXT_VERSION}" "mod@v${PROXY_X_MOD_VERSION}"; do \
         install -Dm 0644 "${GOMODCACHE}/golang.org/x/${module}/LICENSE" \
@@ -367,6 +371,7 @@ RUN dpkg_arch="$(dpkg --print-architecture)" \
     done \
     && go version -m /usr/local/bin/sing-box | grep -Fq $'\tdep\tgolang.org/x/mod\tv'"${PROXY_X_MOD_VERSION}" \
     && go version -m /usr/local/bin/sing-box | grep -Fq $'\tdep\tgithub.com/go-jose/go-jose/v4\tv'"${SING_BOX_GO_JOSE_VERSION}"$'\t' \
+    && { go version -m /usr/local/bin/sing-box | grep -Fq $'\tdep\tgithub.com/go-chi/chi/v5\tv'"${SING_BOX_CHI_VERSION}"$'\t' || { echo "sing-box has an unexpected Chi version" >&2; exit 1; }; } \
     && mihomo_output="$(/usr/local/bin/mihomo -v)" \
     && grep -Fq "Mihomo Meta ${mihomo_version}" <<<"${mihomo_output}" \
     && sing_box_output="$(/usr/local/bin/sing-box version)" \

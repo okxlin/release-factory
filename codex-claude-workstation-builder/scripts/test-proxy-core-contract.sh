@@ -63,6 +63,7 @@ require_pattern '^ARG PROXY_X_MOD_VERSION='
 require_pattern '^ARG PROXY_GRPC_VERSION='
 require_pattern '^ARG MIHOMO_COMPRESS_VERSION='
 require_pattern '^ARG SING_BOX_GO_JOSE_VERSION='
+require_pattern '^ARG SING_BOX_CHI_VERSION='
 require_pattern '^ARG PROXY_DHCP_VERSION='
 require_pattern '^ARG PROXY_DTLS_VERSION='
 
@@ -88,6 +89,9 @@ require_text 'github.com/klauspost/compress@v${MIHOMO_COMPRESS_VERSION}'
 require_text '${GOMODCACHE}/github.com/klauspost/compress@v${MIHOMO_COMPRESS_VERSION}/LICENSE'
 require_text 'test -s /usr/share/doc/release-factory-go-tools/compress.LICENSE'
 require_text 'github.com/go-jose/go-jose/v4@v${SING_BOX_GO_JOSE_VERSION}'
+require_text 'github.com/go-chi/chi/v5@v${SING_BOX_CHI_VERSION}'
+require_text '${GOMODCACHE}/github.com/go-chi/chi/v5@v${SING_BOX_CHI_VERSION}/LICENSE'
+require_text 'test -s /usr/share/doc/release-factory-go-tools/sing-box-chi.LICENSE'
 require_text 'github.com/insomniacslk/dhcp@v${PROXY_DHCP_VERSION}'
 require_text '${GOMODCACHE}/github.com/insomniacslk/dhcp@v${PROXY_DHCP_VERSION}/LICENSE'
 require_text '/usr/share/doc/release-factory-go-tools/dhcp.LICENSE'
@@ -256,6 +260,37 @@ for binary in ("sing-box", "xray"):
         if (result.returncode == 0) != accepted:
             raise SystemExit(f"FAIL: DTLS transport metadata control {binary}/{name}: {result.stderr}")
 print("DTLS transport linked module controls passed (10 cases)")
+
+pin = re.search(r"^ARG SING_BOX_CHI_VERSION=(\S+)$", text, re.MULTILINE)
+if pin is None:
+    raise SystemExit("FAIL: Chi pin is missing")
+version = pin.group(1)
+override = '-require="github.com/go-chi/chi/v5@v${SING_BOX_CHI_VERSION}"'
+block = text.split("&& (cd /tmp/proxy-build/sing-box \\", 1)[1].split("&& go mod tidy", 1)[0]
+if text.count(override) != 1 or override not in block:
+    raise SystemExit("FAIL: sing-box source build must require the Chi pin")
+guards = [line.strip().removeprefix("&& ").removesuffix(" \\") for line in text.splitlines()
+          if "go version -m" in line and "github.com/go-chi/chi/v5" in line]
+if len(guards) != 1 or "go version -m /usr/local/bin/sing-box" not in guards[0]:
+    raise SystemExit("FAIL: the sing-box Chi linked-version guard is missing")
+for name, installed, status, accepted in [
+    ("current", "v" + version, 0, True),
+    ("vulnerable", "v5.2.5", 0, False),
+    ("first-fixed-below-selected", "v5.3.0", 0, False),
+    ("version-suffix", "v" + version + ".0", 0, False),
+    ("missing", None, 0, False),
+    ("inspection-error", "v" + version, 2, False),
+]:
+    metadata = ("\tdep\tgithub.com/go-chi/chi/v5\t" + installed + "\th1:fixture"
+                if installed is not None else "\tdep\tgithub.com/go-jose/go-jose/v4\tv4.1.9\th1:fixture")
+    env = {**os.environ, "SING_BOX_CHI_VERSION": version,
+           "DHCP_BUILDINFO": metadata, "DHCP_INSPECT_STATUS": str(status)}
+    command = fixture + guards[0] + "\nprintf 'Chi guard continued\\n'\n"
+    result = subprocess.run(["bash", "-c", command], env=env,
+                            capture_output=True, text=True)
+    if (result.returncode == 0) != accepted:
+        raise SystemExit(f"FAIL: Chi metadata control {name}: {result.stderr}")
+print("Chi linked module controls passed (6 cases)")
 PY
 
 printf 'Proxy core source-build contract passed.\n'
