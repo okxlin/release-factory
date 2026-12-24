@@ -15,7 +15,7 @@ PINS = json.loads((ROOT / "image/components.lock.json").read_text())["build_args
 
 
 class CaddyVulnerabilityTests(unittest.TestCase):
-    def run_gate(self, saml_version="v0.6.3", findings=("GO-2026-6909", "GO-2026-5932"),
+    def run_gate(self, saml_version="v0.6.5", findings=("GO-2026-6909", "GO-2026-5932"),
                  receipt_valid=True, openpgp=False, symbols=False, scan_status=None):
         with tempfile.TemporaryDirectory(prefix="caddy-gate-test-") as temporary:
             root = Path(temporary)
@@ -91,11 +91,11 @@ raise SystemExit(int(os.environ["CADDY_TEST_SCAN_STATUS"]))
         result = self.run_gate()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("GO-2026-6909", result.stdout)
-        self.assertIn("v0.6.3", result.stdout)
+        self.assertIn("v0.6.5", result.stdout)
 
     def test_unreviewed_versions_and_changed_receipts_fail(self):
         for options in ({"saml_version": "v0.5.1"}, {"saml_version": "v0.5.2"},
-                        {"saml_version": "v0.6.4"},
+                        {"saml_version": "v0.6.3"}, {"saml_version": "v0.6.4"},
                         {"receipt_valid": False}):
             with self.subTest(options=options):
                 result = self.run_gate(**options)

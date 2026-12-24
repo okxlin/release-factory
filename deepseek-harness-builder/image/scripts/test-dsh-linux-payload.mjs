@@ -46,7 +46,7 @@ function verifyLinuxConsumer() {
 
 assert.equal(process.platform, 'linux')
 const runtime = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
-const expectedBytes = { '0.3.0-rc.2': 164909, '0.3.0-rc.4': 172750 }
+const expectedBytes = { '0.3.0-rc.2': 164909, '0.3.0-rc.4': 172750, '0.3.0-rc.5': 172750 }
 assert.ok(Object.hasOwn(expectedBytes, runtime.version), 'the runtime must have a reviewed payload')
 const before = await hashes(packageRoot)
 const preview = await pruneWindowsAnimator(root)
