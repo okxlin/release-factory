@@ -44,6 +44,58 @@ class RefreshTests(unittest.TestCase):
         self.assertTrue(changes)
         self.assertEqual(self.lock, original)
 
+    def test_reviewed_npm_tar_override_refreshes_its_archive_without_changing_npm(self):
+        original = copy.deepcopy(self.lock)
+        selected = [component for component in updater.checker.load_policy(
+            HERE.parent / "configs/component-update-policy.json")
+            if component.get("pin") == "NPM_TAR_VERSION"]
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0]["source"], {"type": "npm", "package": "tar"})
+        self.assertIs(selected[0]["auto_update"], False)
+        selected[0] = dict(selected[0], auto_update=True)
+        archive = b"reviewed tar fixture"
+        fetch = Mock(return_value=archive)
+        with patch.object(updater.checker, "upstream_version", return_value=("99.0.0", "https://www.npmjs.com/package/tar/v/99.0.0")):
+            lock, source, changes = updater.refresh(self.lock, self.source, selected, Mock(), fetch, self.image)
+        fetch.assert_called_once_with("https://registry.npmjs.org/tar/-/tar-99.0.0.tgz")
+        expected = copy.deepcopy(original)
+        expected["build_args"].update(NPM_TAR_VERSION="99.0.0",
+            NPM_TAR_ARCHIVE_SHA256=hashlib.sha256(archive).hexdigest())
+        self.assertEqual(lock, expected)
+        self.assertEqual(self.lock, original)
+        self.assertEqual(source, self.source)
+        self.assertEqual(len(changes), 1)
+
+    def test_npm_and_tar_review_pins_do_not_block_independent_updates(self):
+        original = copy.deepcopy(self.lock)
+        selected = {"NPM_VERSION", "NPM_TAR_VERSION", "PNPM_VERSION"}
+        policy = [component for component in updater.checker.load_policy(
+            HERE.parent / "configs/component-update-policy.json") if component.get("pin") in selected]
+        self.assertEqual({component["pin"] for component in policy}, selected)
+        review = {component["pin"] for component in policy if component.get("auto_update") is False}
+        self.assertEqual(review, {"NPM_VERSION", "NPM_TAR_VERSION"})
+        archive = b"independent pnpm fixture"
+        fetch = Mock(return_value=archive)
+        with tempfile.TemporaryDirectory() as temporary:
+            fixtures = Path(temporary)
+            for name in ("npm-npm-next-11.json", "npm-tar.json", "npm-pnpm.json"):
+                (fixtures / name).write_text('{"version":"99.0.0"}', encoding="utf-8")
+            with patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                lock, source, changes = updater.refresh(self.lock, self.source, policy,
+                    updater.checker.SourceClient(fixtures), fetch, self.image)
+        fetch.assert_called_once_with("https://registry.npmjs.org/pnpm/-/pnpm-99.0.0.tgz")
+        expected = copy.deepcopy(original)
+        expected["build_args"].update(PNPM_VERSION="99.0.0",
+            PNPM_ARCHIVE_SHA256=hashlib.sha256(archive).hexdigest())
+        self.assertEqual(lock, expected)
+        self.assertEqual(self.lock, original)
+        self.assertEqual(source, self.source)
+        self.assertEqual(len(changes), 1)
+        self.assertIn("pnpm", changes[0])
+        for name in ("npm 11 for workstation", "npm tar security override"):
+            self.assertIn(f"{name}:", stderr.getvalue())
+        self.assertEqual(stderr.getvalue().count("requires consumer review"), 2)
+
     def test_caddy_sdk_log_and_smtp_refresh_only_their_independent_pins(self):
         self.lock["build_args"].update(OTEL_SDK_LOG_VERSION="0.22.0", GO_SMTP_VERSION="0.25.0")
         original = copy.deepcopy(self.lock)

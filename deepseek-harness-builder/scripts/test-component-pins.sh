@@ -202,6 +202,62 @@ cp -- "${source_dockerfile}" "${missing_npm_pin}"
 sed -i '/^ARG NPM_VERSION$/d' "${missing_npm_pin}"
 expect_failure 'missing-npm-pin' "${missing_npm_pin}" 'required ARG NPM_VERSION is missing'
 
+for pin in NPM_TAR_VERSION NPM_TAR_ARCHIVE_SHA256; do
+    missing_pin="${tmp_dir}/missing-${pin}.Dockerfile"
+    cp -- "${source_dockerfile}" "${missing_pin}"
+    sed -i "/^ARG ${pin}\$/d" "${missing_pin}"
+    expect_failure "missing-${pin}" "${missing_pin}" "required ARG ${pin} is missing"
+
+    missing_lock="${tmp_dir}/missing-${pin}.json"
+    python3 - "${source_components}" "${missing_lock}" "${pin}" <<'PYLOCK'
+import json, sys
+from pathlib import Path
+lock = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
+del lock['build_args'][sys.argv[3]]
+Path(sys.argv[2]).write_text(json.dumps(lock), encoding='utf-8')
+PYLOCK
+    expect_failure "missing-locked-${pin}" "${baseline}" "required locked ARG ${pin} is missing" "${missing_lock}"
+done
+
+bad_npm_tar_checksum="${tmp_dir}/bad-npm-tar-checksum.json"
+python3 - "${source_components}" "${bad_npm_tar_checksum}" <<'PYLOCK'
+import json, sys
+from pathlib import Path
+lock = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
+lock['build_args']['NPM_TAR_ARCHIVE_SHA256'] = 'not-a-checksum'
+Path(sys.argv[2]).write_text(json.dumps(lock), encoding='utf-8')
+PYLOCK
+expect_failure 'bad-npm-tar-checksum' "${baseline}" \
+    'ARG NPM_TAR_ARCHIVE_SHA256 must be a lowercase SHA-256 digest' "${bad_npm_tar_checksum}"
+
+wrong_npm_tar_checksum="${tmp_dir}/wrong-npm-tar-checksum.Dockerfile"
+cp -- "${source_dockerfile}" "${wrong_npm_tar_checksum}"
+sed -i 's#^ADD --checksum=sha256:${NPM_TAR_ARCHIVE_SHA256}#ADD --checksum=sha256:0000000000000000000000000000000000000000000000000000000000000000#' "${wrong_npm_tar_checksum}"
+expect_failure 'wrong-npm-tar-checksum' "${wrong_npm_tar_checksum}" \
+    'npm tar ADD checksum must match NPM_TAR_ARCHIVE_SHA256'
+
+wrong_npm_tar_url="${tmp_dir}/wrong-npm-tar-url.Dockerfile"
+cp -- "${source_dockerfile}" "${wrong_npm_tar_url}"
+sed -i 's#https://registry.npmjs.org/tar/-/tar-${NPM_TAR_VERSION}.tgz#https://registry.npmjs.org/tar/-/tar-0.0.0.tgz#' "${wrong_npm_tar_url}"
+expect_failure 'wrong-npm-tar-url' "${wrong_npm_tar_url}" 'unrecognized remote ADD URL'
+
+for gate in patch-npm-tar test-npm-tar test-npm-tar-input; do
+    missing_gate="${tmp_dir}/missing-${gate}.Dockerfile"
+    cp -- "${source_dockerfile}" "${missing_gate}"
+    sed -i "s#node /tmp/${gate}\.mjs /opt/npm#node /tmp/omitted-${gate}.mjs /opt/npm#" "${missing_gate}"
+    case "${gate}" in
+        patch-npm-tar) description='the reviewed npm tar consumer migration' ;;
+        test-npm-tar) description='the executed npm tar compatibility tests' ;;
+        test-npm-tar-input) description='the executed npm tar stream completion tests' ;;
+    esac
+    expect_failure "missing-${gate}" "${missing_gate}" "${description}"
+done
+
+missing_npm_tar_helper="${tmp_dir}/missing-npm-tar-helper.Dockerfile"
+cp -- "${source_dockerfile}" "${missing_npm_tar_helper}"
+sed -i 's#COPY scripts/npm-tar-input.cjs #COPY scripts/omitted-npm-tar-input.cjs #' "${missing_npm_tar_helper}"
+expect_failure 'missing-npm-tar-helper' "${missing_npm_tar_helper}" 'the npm tar stream completion helper'
+
 missing_actionlint_pin="${tmp_dir}/missing-actionlint-pin.Dockerfile"
 cp -- "${source_dockerfile}" "${missing_actionlint_pin}"
 sed -i '/^ARG ACTIONLINT_VERSION$/d' "${missing_actionlint_pin}"

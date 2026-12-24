@@ -197,6 +197,9 @@ require_arg() {
 for name in "${!arg_values[@]}"; do
     require_arg "${name}"
 done
+for name in NPM_TAR_VERSION NPM_TAR_ARCHIVE_SHA256; do
+    require_arg "${name}"
+done
 for name in GO_SMTP_VERSION OTEL_VERSION OTEL_SDK_LOG_VERSION; do
     [[ -v "caddy_arg_counts[${name}]" ]] \
         || fail "Caddy builder required ARG ${name} is missing"
@@ -373,6 +376,7 @@ done
 declare -A expected_remote_adds=()
 expected_remote_adds["https://registry.npmjs.org/pnpm/-/pnpm-${arg_values[PNPM_VERSION]:-}.tgz"]=1
 expected_remote_adds["https://registry.npmjs.org/npm/-/npm-${arg_values[NPM_VERSION]:-}.tgz"]=1
+expected_remote_adds["https://registry.npmjs.org/tar/-/tar-${arg_values[NPM_TAR_VERSION]:-}.tgz"]=1
 expected_remote_adds["https://codeload.github.com/docker/cli/tar.gz/refs/tags/v${arg_values[DOCKER_VERSION]:-}"]=1
 expected_remote_adds["https://codeload.github.com/docker/compose/tar.gz/refs/tags/v${arg_values[DOCKER_COMPOSE_VERSION]:-}"]=1
 expected_remote_adds["https://codeload.github.com/docker/buildx/tar.gz/refs/tags/v${arg_values[DOCKER_BUILDX_VERSION]:-}"]=1
@@ -404,6 +408,10 @@ for line_number in "${!docker_lines[@]}"; do
         if [[ ! -v "expected_remote_adds[${remote_url}]" ]]; then
             fail "Dockerfile logical line ${source_line}: unrecognized remote ADD URL: ${remote_url}"
         fi
+        if [[ "${remote_url}" == "https://registry.npmjs.org/tar/-/tar-${arg_values[NPM_TAR_VERSION]:-}.tgz" \
+            && "${line}" != *"--checksum=sha256:${arg_values[NPM_TAR_ARCHIVE_SHA256]:-} "* ]]; then
+            fail "Dockerfile logical line ${source_line}: npm tar ADD checksum must match NPM_TAR_ARCHIVE_SHA256"
+        fi
         seen_remote_adds["${remote_url}"]=1
     fi
 done
@@ -419,6 +427,19 @@ require_literal() {
     grep -Fq -- "${literal}" "${dockerfile}" \
         || fail "Dockerfile must retain ${description}"
 }
+
+require_literal \
+    'node /tmp/patch-npm-tar.mjs /opt/npm "${NPM_TAR_VERSION}"' \
+    'the reviewed npm tar consumer migration'
+require_literal \
+    'node /tmp/test-npm-tar.mjs /opt/npm' \
+    'the executed npm tar compatibility tests'
+require_literal \
+    'node /tmp/test-npm-tar-input.mjs /opt/npm' \
+    'the executed npm tar stream completion tests'
+require_literal \
+    'COPY scripts/npm-tar-input.cjs /opt/npm/node_modules/release-factory-tar-input.cjs' \
+    'the npm tar stream completion helper'
 
 require_literal \
     "https://github.com/caddyserver/caddy/archive/refs/tags/v\${CADDY_VERSION}.tar.gz" \
