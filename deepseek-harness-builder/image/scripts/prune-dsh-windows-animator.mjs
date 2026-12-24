@@ -29,6 +29,18 @@ const reviewedPayloads = {
     bytes: 172750,
     windowsHash: '7e8c6dfad7a5df5b8686cb2539161701797230450868b9cf48c11efa108b26a5',
   },
+  // rc.5's integrity-verified npm archive retains the rc.4 consumers and payload bytes.
+  // https://github.com/deepseek-ai/deepseek-harness/tree/42235f1263a2e7bd2e07617d27f498dcbb77a261/packages/computer-use/cua-animations
+  '0.3.0-rc.5': {
+    retainedHashes: {
+      'src/index.ts': '4c929521035ff00a804c00f9113f1ef537dfeeb759b0d5427c91147dade09f64',
+      'src/animator.ts': 'f23a9335d835f70ef11f9249233fc71cecc149b8ac698d0876694116b7340e20',
+      'lib/index.js': '15cd3a1177748bdd9516e3ff71eb49b703146dcabca48491f705a46d0ad8979d',
+      'native/build.mjs': '25ce32a659a9041d9325ca156d8924565178b3d2171a4ca9afd86425253de1f3',
+    },
+    bytes: 172750,
+    windowsHash: '7e8c6dfad7a5df5b8686cb2539161701797230450868b9cf48c11efa108b26a5',
+  },
 }
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 
