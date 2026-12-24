@@ -368,19 +368,44 @@ FROM ${NODE_IMAGE} AS npm-bundle
 
 ARG NPM_ARCHIVE_SHA256
 ARG NPM_VERSION
+ARG NPM_TAR_ARCHIVE_SHA256
+ARG NPM_TAR_VERSION
 
 # Node.js 24 currently bundles an older npm release. Keep workstation npm
 # independently checksum-pinned so security fixes do not wait for a new Node
 # base-image release, while the runtime target can continue omitting npm.
 ADD --checksum=sha256:${NPM_ARCHIVE_SHA256} \
     https://registry.npmjs.org/npm/-/npm-${NPM_VERSION}.tgz /tmp/npm.tgz
+ADD --checksum=sha256:${NPM_TAR_ARCHIVE_SHA256} \
+    https://registry.npmjs.org/tar/-/tar-${NPM_TAR_VERSION}.tgz /tmp/npm-tar.tgz
+
+COPY scripts/patch-npm-tar.mjs scripts/test-npm-tar.mjs scripts/test-npm-tar-input.mjs /tmp/
 
 RUN mkdir -p /opt/npm \
     && tar -xzf /tmp/npm.tgz -C /opt/npm --strip-components=1 \
+    && rm -rf /opt/npm/node_modules/tar \
+    && mkdir /opt/npm/node_modules/tar \
+    && tar -xzf /tmp/npm-tar.tgz -C /opt/npm/node_modules/tar --strip-components=1
+
+COPY scripts/npm-tar-input.cjs /opt/npm/node_modules/release-factory-tar-input.cjs
+
+# tar 8 fixes the bundled tar advisories but changes its stream API. Migrate
+# only the checksum-bound npm consumers and test their real CLI behavior.
+RUN node /tmp/patch-npm-tar.mjs /opt/npm "${NPM_TAR_VERSION}" \
     && test "$(node -p "require('/opt/npm/package.json').version")" = "${NPM_VERSION}" \
+    && test "$(node -p "require('/opt/npm/node_modules/tar/package.json').version")" = "${NPM_TAR_VERSION}" \
     && test "$(node /opt/npm/bin/npm-cli.js --version)" = "${NPM_VERSION}" \
     && test "$(node /opt/npm/bin/npx-cli.js --version)" = "${NPM_VERSION}" \
-    && rm -f /tmp/npm.tgz
+    && node /tmp/test-npm-tar.mjs /opt/npm \
+    && node /tmp/test-npm-tar-input.mjs /opt/npm \
+    && mkdir -p /opt/npm/release-factory \
+    && cp /tmp/test-npm-tar.mjs /tmp/test-npm-tar-input.mjs /opt/npm/release-factory/ \
+    && printf 'tar %s\nsource sha256 %s\n' "${NPM_TAR_VERSION}" "${NPM_TAR_ARCHIVE_SHA256}" \
+        > /opt/npm/release-factory/TAR_MIGRATION.txt \
+    && sha256sum /tmp/patch-npm-tar.mjs /opt/npm/node_modules/release-factory-tar-input.cjs \
+        >> /opt/npm/release-factory/TAR_MIGRATION.txt \
+    && rm -f /tmp/npm.tgz /tmp/npm-tar.tgz /tmp/patch-npm-tar.mjs \
+        /tmp/test-npm-tar.mjs /tmp/test-npm-tar-input.mjs
 
 FROM ${GO_IMAGE} AS docker-tools-builder
 

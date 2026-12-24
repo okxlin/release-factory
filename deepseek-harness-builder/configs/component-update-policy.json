@@ -177,10 +177,20 @@
     {
       "name": "npm 11 for workstation",
       "pin": "NPM_VERSION",
+      "auto_update": false,
       "source": {
         "type": "npm",
         "package": "npm",
         "selector": "next-11"
+      }
+    },
+    {
+      "name": "npm tar security override",
+      "pin": "NPM_TAR_VERSION",
+      "auto_update": false,
+      "source": {
+        "type": "npm",
+        "package": "tar"
       }
     },
     {

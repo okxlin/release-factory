@@ -136,6 +136,36 @@ class ComponentUpdateCheckerTests(unittest.TestCase):
             self.assertIn("component_updates=0", result.stdout)
             self.assertIn("current", summary_path.read_text(encoding="utf-8"))
 
+    def test_review_only_npm_and_tar_still_report_upstream_updates(self) -> None:
+        selected = {"NPM_VERSION", "NPM_TAR_VERSION"}
+        components = CHECKER_MODULE.load_policy(SCRIPT_DIR.parent / "configs/component-update-policy.json")
+        policy = {"version": 1, "components": [c for c in components if c.get("pin") in selected]}
+        self.assertEqual({c["pin"] for c in policy["components"]}, selected)
+        self.assertTrue(all(c.get("auto_update") is False for c in policy["components"]))
+        with tempfile.TemporaryDirectory() as temporary:
+            result, summary_path = self.run_checker(
+                Path(temporary), policy, "ARG NPM_VERSION=11.21.3\nARG NPM_TAR_VERSION=8.1.9\n", {
+                    "npm-npm-next-11.json": '{"version":"11.22.0"}',
+                    "npm-tar.json": '{"version":"8.1.10"}',
+                }, "--fail-on-updates",
+            )
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("component_updates=2", result.stdout)
+            summary = summary_path.read_text(encoding="utf-8")
+            self.assertIn("| npm 11 for workstation | `11.21.3` | [11.22.0]", summary)
+            self.assertIn("| npm tar security override | `8.1.9` | [8.1.10]", summary)
+            self.assertEqual(summary.count("update available"), 2)
+
+    def test_auto_update_policy_rejects_non_boolean_values(self) -> None:
+        for value in (None, 0, 1, "false", [], {}):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as temporary:
+                policy = self.npm_policy()
+                policy["components"][0]["auto_update"] = value
+                path = Path(temporary) / "policy.json"
+                path.write_text(json.dumps(policy), encoding="utf-8")
+                with self.assertRaisesRegex(CHECKER_MODULE.UpdateCheckError, "auto_update must be a boolean"):
+                    CHECKER_MODULE.load_policy(path)
+
     def test_component_lock_supplies_dockerfile_arguments(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

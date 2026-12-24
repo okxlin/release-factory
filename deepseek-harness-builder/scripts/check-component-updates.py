@@ -533,6 +533,9 @@ def load_policy(policy_path: Path) -> list[dict[str, Any]]:
         raise UpdateCheckError("component update policy has no components")
     if not all(isinstance(component, dict) for component in components):
         raise UpdateCheckError("component update policy contains a non-object component")
+    for component in components:
+        if "auto_update" in component and not isinstance(component["auto_update"], bool):
+            raise UpdateCheckError("component auto_update must be a boolean")
     return components
 
 

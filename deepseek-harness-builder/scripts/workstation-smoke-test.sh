@@ -249,6 +249,12 @@ component_version() {
 [[ "$(node --version)" == "v$(component_version NODE_VERSION)" ]] || fail "Node.js version drifted"
 [[ "$(npm --version)" == "$(component_version NPM_VERSION)" ]] || fail "npm version drifted"
 [[ "$(npx --version)" == "$(component_version NPM_VERSION)" ]] || fail "npx version drifted"
+[[ "$(node -p "require('/opt/npm/node_modules/tar/package.json').version")" == "$(component_version NPM_TAR_VERSION)" ]] \
+    || fail "npm tar version drifted"
+node /opt/npm/release-factory/test-npm-tar.mjs /opt/npm \
+    || fail "npm tar CLI compatibility tests failed"
+node /opt/npm/release-factory/test-npm-tar-input.mjs /opt/npm \
+    || fail "npm tar input completion tests failed"
 [[ "$(pnpm --version)" == "$(component_version PNPM_VERSION)" ]] || fail "pnpm version drifted"
 [[ "$(go version)" == "go version go$(component_version GO_VERSION)"* ]] || fail "Go version drifted"
 python3 --version | grep -Fxq "Python $(component_version PYTHON_VERSION)" || fail "Python version drifted"

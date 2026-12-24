@@ -105,6 +105,7 @@ ARCHIVES = {
     "DOCKER_BUILDX_VERSION": ("DOCKER_BUILDX_ARCHIVE_SHA256", "https://codeload.github.com/docker/buildx/tar.gz/refs/tags/v{}"),
     "ACTIONLINT_VERSION": ("ACTIONLINT_SOURCE_SHA256", "https://codeload.github.com/rhysd/actionlint/tar.gz/refs/tags/v{}"),
     "NPM_VERSION": ("NPM_ARCHIVE_SHA256", "https://registry.npmjs.org/npm/-/npm-{}.tgz"),
+    "NPM_TAR_VERSION": ("NPM_TAR_ARCHIVE_SHA256", "https://registry.npmjs.org/tar/-/tar-{}.tgz"),
     "PNPM_VERSION": ("PNPM_ARCHIVE_SHA256", "https://registry.npmjs.org/pnpm/-/pnpm-{}.tgz"),
 }
 LICENSES = {
@@ -139,6 +140,10 @@ def refresh(lock, source, policy, client, fetch=download, resolve_image=image_re
         version, url = checker.upstream_version(component, client)
         require(checker.SEMVER_RE.fullmatch(version), "invalid upstream version")
         if checker.semver_key(version) <= checker.semver_key(current):
+            continue
+        if component.get("auto_update", True) is False:
+            print(f"{component['name']}: {current} -> {version} requires consumer review; "
+                  "automatic update skipped", file=sys.stderr)
             continue
         changes.append(f"- {component['name']}: `{current}` → `{version}` ([source]({url}))")
         if key == "DSH_SOURCE_VERSION":
