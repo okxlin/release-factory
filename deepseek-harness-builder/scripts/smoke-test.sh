@@ -329,6 +329,7 @@ const validSettingsPatch = settingsPatchShapes.filter(({original, replacement, o
 const upstreamHostSettings = [
   '0555eec2df1ca392a1167e637f287ac9963dbd2b0a230089c2a41be079c490e3',
   'ebf76f56c79225a3bf484345305ee042f89ed13edd73cc76f8b16766628a17e6',
+  '2fd0248b91df73239f2d094330f7e401860e4095556069917181da1ff8218611',
 ].includes(createHash('sha256').update(settingsSource).digest('hex'));
 assert(upstreamHostSettings || validSettingsPatch.length === 1,
   'settings persistence uses the reviewed Host implementation or authenticated-proxy patch');

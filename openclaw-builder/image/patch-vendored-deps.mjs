@@ -47,6 +47,7 @@ export async function patchNpmBundles(root, pins) {
     assert.equal(JSON.parse(fs.readFileSync(path.join(npm, 'package.json'))).name, 'npm');
     bundles = [path.join(npm, 'node_modules')];
   }
+  const templates = bundles.map(prepareNpmTemplateMigration).filter(Boolean);
   for (const [name, pin] of Object.entries(pins)) {
     assert.ok(['brace-expansion', 'undici', 'ip-address', 'postcss-selector-parser', 'tar'].includes(name));
     assert.match(pin.version, /^\d+\.\d+\.\d+$/);
@@ -77,6 +78,131 @@ export async function patchNpmBundles(root, pins) {
       }
     }
   }
+  for (const template of templates) applyNpmTemplateMigration(template);
+}
+
+// Retire the vulnerable dependency after moving npm's sole consumer to the
+// reviewed implementation. No published promzard release fixes this advisory.
+// https://github.com/npm/promzard/pull/123/commits/4a0f89aeaa21e85af695e5ed45012e422411fd0c
+function prepareNpmTemplateMigration(bundle) {
+  const dependency = path.join(bundle, 'promzard');
+  const init = path.join(bundle, 'init-package-json');
+  const helper = path.join(init, 'lib/release-factory-template.cjs');
+  const license = path.join(init, 'lib/release-factory-template.LICENSE');
+  if (!fs.existsSync(dependency) && !fs.existsSync(init)) return null;
+  const checked = file => {
+    assert.equal(fs.realpathSync(file), file, 'unexpected npm template path');
+    return file;
+  };
+  checked(bundle);
+  checked(init);
+  checked(path.join(init, 'lib'));
+  const manifest = checked(path.join(init, 'package.json'));
+  const pkg = JSON.parse(fs.readFileSync(manifest));
+  assert.equal(pkg.name, 'init-package-json');
+  assert.equal(pkg.main, 'lib/init-package-json.js');
+  assert.equal(pkg.exports, undefined, 'unreviewed npm template consumer exports');
+  const reviewed = {
+    '8.2.5': ['3.0.1', '26c355f6c3b4fd938e470bf72f88a757d5c04a1f14ecfe7fcdc2fb1dd644ddb1'],
+    '9.0.0': ['4.0.0', 'ea5586c7eee2ff5fd32cf722af7cac91b709bd4a9672f63443c5d3317f47212f'],
+  }[pkg.version];
+  assert.ok(reviewed, 'unreviewed npm template consumer version');
+  const [version, consumerHash] = reviewed;
+  const originalHash = '4d15120547acffc5d1d453e1630167677b9c2d732de4bacc33d902b5242710a0';
+  const helperHash = '437e02d3f6a6f24d70d572198222fb9b240f9d2d4c532ae3f6a0c4fd1002d942';
+  const licenseHash = '05dc4d785ac3a488676d3ed10e901b75ad89dafcc63f8e66610fd4a39cc5c7e8';
+  const hash = data => createHash('sha256').update(data).digest('hex');
+  const consumer = checked(path.join(init, pkg.main));
+  const input = fs.readFileSync(consumer, 'utf8');
+  const oldImport = "const promzard = require('promzard')";
+  const newImport = "const promzard = require('./release-factory-template.cjs')";
+  const receipt = {template_source: `promzard@${version}`, template_source_sha256: originalHash,
+    template_helper_sha256: helperHash, template_license_sha256: licenseHash,
+    template_upstream_commit: '4a0f89aeaa21e85af695e5ed45012e422411fd0c',
+    patches: ['ctx-identifier-validation', 'from-buffer-finally'], retired_dependencies: ['promzard']};
+  if (!fs.existsSync(dependency)) {
+    assert.equal(hash(fs.readFileSync(checked(helper))), helperHash, 'unreviewed npm template helper');
+    assert.equal(hash(fs.readFileSync(checked(license))), licenseHash, 'unreviewed npm template license');
+    assert.equal(input.split(newImport).length, 2, 'unreviewed npm template consumer');
+    assert.equal(hash(input.replace(newImport, oldImport)), consumerHash, 'unreviewed npm template consumer');
+    assert.equal(pkg.dependencies.promzard, undefined, 'retired npm template dependency remains declared');
+    assert.deepEqual(pkg['release-factory'], receipt, 'unreviewed npm template receipt');
+    assertNpmTemplateConsumers(bundle, []);
+    return null;
+  }
+  checked(dependency);
+  checked(path.join(dependency, 'lib'));
+  const sourcePkg = JSON.parse(fs.readFileSync(checked(path.join(dependency, 'package.json'))));
+  assert.equal(sourcePkg.name, 'promzard');
+  assert.equal(sourcePkg.version, version, 'unreviewed npm template dependency version');
+  assert.equal(sourcePkg.main, 'lib/index.js');
+  assert.equal(sourcePkg.license, 'ISC');
+  assert.equal(pkg.dependencies.promzard, `^${version}`, 'unreviewed npm template consumer dependency');
+  let source = fs.readFileSync(checked(path.join(dependency, sourcePkg.main)), 'utf8');
+  assert.equal(hash(source), originalHash, 'unreviewed npm template source');
+  const licenseBytes = fs.readFileSync(checked(path.join(dependency, 'LICENSE')));
+  assert.equal(hash(licenseBytes), licenseHash, 'unreviewed npm template license');
+  assert.equal(hash(input), consumerHash, 'unreviewed npm template consumer');
+  assert.equal(input.split(oldImport).length, 2, 'unreviewed npm template consumer');
+  assert.ok(!fs.existsSync(helper) && !fs.existsSync(license), 'unexpected npm template destination');
+  assert.equal(pkg['release-factory'], undefined, 'unreviewed npm template receipt');
+  assertNpmTemplateConsumers(bundle, [consumer]);
+  source = source.replace('const files = {}\n', String.raw`const files = {}
+const isIdentifier = (name) => {
+  return /^[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*$/u.test(name)
+}
+`);
+  source = source.replace(`    const ret = await PromZard.promzard(filename, ctx, options)
+    delete files[filename]
+    return ret`, `    try {
+      return await PromZard.promzard(filename, ctx, options)
+    } finally {
+      delete files[filename]
+    }`);
+  source = source.replace("    const body = `(function(${Object.keys(this.#ctx).join(', ')}) { ${files[this.#file]}\\n })`",
+    `    const keys = Object.keys(this.#ctx)
+    if (keys.some((key) => !isIdentifier(key))) {
+      throw new TypeError(
+        'Context property names must be valid JavaScript identifiers'
+      )
+    }
+
+` + "    const body = `(function(${keys.join(', ')}) { ${files[this.#file]}\\n })`");
+  assert.equal(hash(source), helperHash, 'unreviewed npm template replacement');
+  delete pkg.dependencies.promzard;
+  pkg['release-factory'] = receipt;
+  return {dependency, helper, license, licenseBytes, source, consumer,
+    replacement: input.replace(oldImport, newImport), manifest, pkg};
+}
+
+function assertNpmTemplateConsumers(bundle, expected) {
+  const consumers = [];
+  const reference = /\b(?:require|import)\s*\(\s*['"]promzard['"]\s*\)|\bfrom\s*['"]promzard['"]/;
+  const walk = directory => {
+    for (const name of fs.readdirSync(directory)) {
+      const file = path.join(directory, name), stat = fs.lstatSync(file);
+      if (stat.isDirectory()) {
+        assert.equal(fs.realpathSync(file), file, 'unexpected npm template directory');
+        walk(file);
+      } else if (/\.[cm]?js$/.test(name)) {
+        assert.equal(fs.realpathSync(file), file, 'unexpected npm template source path');
+        if (reference.test(fs.readFileSync(file, 'utf8'))) consumers.push(file);
+      }
+    }
+  };
+  walk(bundle);
+  assert.deepEqual(consumers.sort(), expected.sort(), 'unreviewed npm template consumers');
+}
+
+function applyNpmTemplateMigration(plan) {
+  const {dependency, helper, license, licenseBytes, source, consumer, replacement, manifest, pkg} = plan;
+  assert.equal(fs.realpathSync(dependency), dependency, 'unexpected npm template retirement path');
+  console.log(`Retire vulnerable npm template dependency: ${dependency} -> ${helper} (reviewed source and ISC license)`);
+  fs.writeFileSync(helper, source, {flag: 'wx'});
+  fs.writeFileSync(license, licenseBytes, {flag: 'wx'});
+  fs.writeFileSync(consumer, replacement);
+  fs.writeFileSync(manifest, `${JSON.stringify(pkg, null, 2)}\n`);
+  fs.rmSync(dependency, {recursive: true});
 }
 
 export function prepareNpmTar(directory, version) {
@@ -568,6 +694,110 @@ export function verifyWs(directory) {
   `, directory], {timeout: 10000, stdio: 'pipe'});
 }
 
+function prepareHtmlParser(name, directory, compatibility) {
+  const packageFile = path.join(directory, 'package.json');
+  const pkg = JSON.parse(fs.readFileSync(packageFile));
+  if (name === 'domutils' && compatibility === 'v3') {
+    assert.equal(pkg.version, '4.1.0', 'unreviewed domutils compatibility target');
+    // Node 24 supports synchronous require(ESM); retain the reviewed v3 node/serializer graph.
+    pkg.dependencies = {'domhandler': '^5.0.3', 'dom-serializer': '^2.0.0', 'domelementtype': '^2.3.0'};
+    pkg['release-factory'] = {source: 'domutils@4.1.0', patches: ['v3-node-serializer-compat']};
+  } else if (name === 'parse5') {
+    assert.equal(pkg.version, '8.1.1', 'unreviewed parse5 compatibility target');
+    const tokenizer = path.join(directory, 'dist/tokenizer/index.js');
+    assert.equal(fs.realpathSync(tokenizer), tokenizer, 'unexpected parse5 tokenizer path');
+    let source = fs.readFileSync(tokenizer, 'utf8');
+    for (const [before, after] of [
+      ["import { HtmlEntityDecoder, DecodingMode } from 'entities/decode';",
+        "import { htmlDecodeTree, EntityDecoder, DecodingMode } from 'entities/decode';"],
+      ['new HtmlEntityDecoder((cp, consumed) => {', 'new EntityDecoder(htmlDecodeTree, (cp, consumed) => {'],
+    ]) {
+      assert.equal(source.split(before).length, 2, 'unreviewed parse5 decoder compatibility source');
+      source = source.replace(before, after);
+    }
+    fs.writeFileSync(tokenizer, source);
+    pkg.dependencies.entities = '^8.0.0';
+    pkg['release-factory'] = {source: 'parse5@8.1.1', patches: ['entities-v8-decoder-compat']};
+  } else return;
+  fs.writeFileSync(packageFile, `${JSON.stringify(pkg, null, 2)}\n`);
+}
+
+export function verifyDomutils(directory) {
+  // GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr: bounded ancestor walks and nested-feed media.
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {createRequire} from 'node:module';
+    import path from 'node:path';
+    const require = createRequire(path.join(process.argv[1], 'package.json'));
+    const dom = require(process.argv[1]);
+    const {Element, Document, Text} = require('domhandler');
+    let parent = new Element('div', {});
+    let reads = 0;
+    for (let depth = 0; depth < 120; depth++) {
+      const ancestor = parent;
+      parent = new Element('div', {});
+      Object.defineProperty(parent, 'parent', {get() { reads++; return ancestor; }});
+    }
+    const leaves = Array.from({length: 120}, () => {
+      const leaf = new Element('p', {}); leaf.parent = parent; return leaf;
+    });
+    const input = [...leaves, ...leaves];
+    assert.equal(dom.removeSubsets(input), input);
+    assert.deepEqual(input, leaves);
+    assert.ok(reads < 1000, 'domutils repeatedly walked shared ancestors');
+    for (const [rootName, itemName] of [['rss', 'item'], ['feed', 'entry']]) {
+      const root = new Element(rootName, {});
+      const channel = new Element('channel', {});
+      const document = new Document([root]); root.parent = document;
+      if (rootName === 'rss') dom.appendChild(root, channel);
+      let current = rootName === 'rss' ? channel : root;
+      for (let depth = 0; depth < 24; depth++) {
+        const item = new Element(itemName, {}); dom.appendChild(current, item); current = item;
+      }
+      for (let i = 0; i < 24; i++) dom.appendChild(current, new Element('media:content', {url: 'safe'}));
+      const feed = dom.getFeed(document.children);
+      assert.equal(feed.items.length, 1, 'nested feed items multiplied media objects');
+      assert.equal(feed.items[0].media.length, 24);
+    }
+    const paragraph = new Element('p', {}, [new Text('safe & 中文 🙂')]);
+    paragraph.children[0].parent = paragraph;
+    assert.equal(dom.textContent(paragraph), 'safe & 中文 🙂');
+    assert.match(dom.getOuterHTML(paragraph), /^<p>safe &amp; /);
+    console.log('domutils bounded ancestor/feed protection and node serialization passed');
+  `, directory], {timeout: 10000, stdio: 'pipe'});
+}
+
+export function verifyParse5(directory) {
+  // https://github.com/inikulin/parse5/commit/9b57bf87db292b54337554d2fd21b2a54f0f1a36
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import path from 'node:path';
+    import {pathToFileURL} from 'node:url';
+    const parser = await import(pathToFileURL(path.join(process.argv[1], 'dist/index.js')));
+    const malformed = '<a\\uDC00\\uDC00\\uD83D\\uDE00\\uDFFF>safe</a>';
+    for (const parse of [parser.parse, parser.parseFragment]) {
+      const errors = [];
+      const tree = parse(malformed, {onParseError: error => errors.push(error.code)});
+      assert.ok(tree);
+      assert.equal(errors.filter(code => code === 'surrogate-in-input-stream').length, 3);
+    }
+    const html = '<p title="&amp;&#x1F600;&NotEqualTilde;">中文 &amp; &#x1F600; &NotEqualTilde;</p>';
+    const fragment = parser.parseFragment(html);
+    const paragraph = fragment.childNodes[0];
+    assert.equal(paragraph.attrs[0].value, '&😀≂̸');
+    assert.equal(paragraph.childNodes[0].value, '中文 & 😀 ≂̸');
+    assert.equal(parser.serialize(fragment), '<p title="&amp;😀≂̸">中文 &amp; 😀 ≂̸</p>');
+    const emitted = [];
+    const handler = {onComment() {}, onDoctype() {}, onStartTag() {}, onEndTag() {}, onEof() {},
+      onNullCharacter: token => emitted.push(token.chars), onWhitespaceCharacter: token => emitted.push(token.chars),
+      onCharacter: token => emitted.push(token.chars)};
+    const tokenizer = new parser.Tokenizer({}, handler);
+    for (const [chunk, last] of [['&NotEqual', false], ['Tilde;&#x1F', false], ['600; 中文', true]]) tokenizer.write(chunk, last);
+    assert.equal(emitted.join(''), '≂̸😀 中文');
+    console.log('parse5 malformed-surrogate protection and streaming entity compatibility passed');
+  `, directory], {timeout: 10000, stdio: 'pipe'});
+}
+
 export function verifyRuntimePackage(name, directory, compatibility, dependencyPins) {
   const pkg = JSON.parse(fs.readFileSync(path.join(directory, 'package.json')));
   assert.equal(pkg.name, name);
@@ -609,6 +839,10 @@ export function verifyRuntimePackage(name, directory, compatibility, dependencyP
     verifyCrossSpawn(directory);
   } else if (name === 'ws') {
     verifyWs(directory);
+  } else if (name === 'domutils') {
+    verifyDomutils(directory);
+  } else if (name === 'parse5') {
+    verifyParse5(directory);
   } else {
     assert.fail(`unreviewed runtime dependency: ${name}`);
   }
@@ -619,7 +853,7 @@ export async function patchRuntimePackages(root, pins) {
   const store = path.join(root, '.pnpm');
   const evidence = [];
   for (const [name, pin] of Object.entries(pins)) {
-    assert.ok(['qs', 'body-parser', 'dompurify', 'undici', 'zod', 'joi', 'hono', '@hono/node-server', 'ip-address', 'seroval', 'is-unsafe', 'strnum', 'fast-xml-parser', 'cross-spawn', 'ws'].includes(name), `unreviewed runtime dependency: ${name}`);
+    assert.ok(['qs', 'body-parser', 'dompurify', 'undici', 'zod', 'joi', 'hono', '@hono/node-server', 'ip-address', 'seroval', 'is-unsafe', 'strnum', 'fast-xml-parser', 'cross-spawn', 'ws', 'domutils', 'parse5'].includes(name), `unreviewed runtime dependency: ${name}`);
     assertDependencyPin(name, pin);
     const fromVersions = pinFromVersions(pin);
     const directories = [];
@@ -639,9 +873,10 @@ export async function patchRuntimePackages(root, pins) {
       if (!targets.length) continue;
       await replaceVerifiedDependency(name, pin, targets, directory => {
         // These packages need their existing sibling dependencies in the pnpm store.
-        if (!['body-parser', 'qs', 'joi', '@hono/node-server', 'strnum', 'fast-xml-parser', 'cross-spawn'].includes(name)) verifyRuntimePackage(name, directory, pin.compatibility?.[from]);
+        if (!['body-parser', 'qs', 'joi', '@hono/node-server', 'strnum', 'fast-xml-parser', 'cross-spawn', 'domutils', 'parse5'].includes(name)) verifyRuntimePackage(name, directory, pin.compatibility?.[from]);
       }, directory => {
         if (name === 'zod') prepareZod(directory, pin.compatibility?.[from], pin.version);
+        if (name === 'domutils' || name === 'parse5') prepareHtmlParser(name, directory, pin.compatibility?.[from]);
       });
     }
     for (const target of directories) {

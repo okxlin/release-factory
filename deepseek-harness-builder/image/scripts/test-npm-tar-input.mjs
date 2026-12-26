@@ -18,7 +18,7 @@ const tar = require('tar')
 const { Minipass } = require('minipass')
 const { withTarInput } = require('release-factory-tar-input.cjs')
 const manifest = JSON.parse(await readFile(join(npmRoot, 'node_modules/tar/package.json'), 'utf8'))
-assert.equal(manifest.version, '8.1.9', 'the npm consumer must resolve the reviewed tar')
+assert.equal(manifest.version, '8.2.1', 'the npm consumer must resolve the reviewed tar')
 
 // Ordinary ustar bytes are independent of the parser under test.
 const content = 'ordinary package contents\n'

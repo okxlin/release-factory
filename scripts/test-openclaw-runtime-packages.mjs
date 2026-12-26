@@ -4,12 +4,218 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import {patchRuntimePackages, verifyRuntimePackage} from '../openclaw-builder/image/patch-vendored-deps.mjs';
+import {patchRuntimePackages, verifyDomutils, verifyParse5, verifyRuntimePackage} from '../openclaw-builder/image/patch-vendored-deps.mjs';
 
 const pins = JSON.parse(fs.readFileSync(new URL('../openclaw-builder/configs/components.json', import.meta.url))).runtime_packages;
 const names = ['qs', 'body-parser', 'dompurify', 'undici', 'joi'];
 const run = (source, ...arguments_) => spawnSync(process.execPath, ['--input-type=module', '-e', source, ...arguments_],
   {encoding: 'utf8', timeout: 15000});
+
+test('repairs both real domutils graphs and preserves HTML parsers, selectors and text conversion', {timeout: 180000}, async () => {
+  for (const baseline of ['3.2.2', '4.0.2']) {
+    const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'openclaw-domutils-runtime-'));
+    try {
+      const legacy = baseline === '3.2.2';
+      const dependencies = {domutils: baseline, htmlparser2: legacy ? '10.1.0' : '12.0.0',
+        domhandler: legacy ? '5.0.3' : '6.0.1', 'dom-serializer': legacy ? '2.0.0' : '3.1.1',
+        domelementtype: legacy ? '2.3.0' : '3.0.0',
+        ...(legacy ? {'html-to-text': '10.0.1'} : {'css-select': '7.0.0', entities: '8.1.0'})};
+      fs.writeFileSync(path.join(temporary, 'package.json'), JSON.stringify({private: true, dependencies}));
+      execFileSync('npm', ['install', '--prefix', temporary, '--ignore-scripts', '--package-lock=false',
+        '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org'], {timeout: 120000, stdio: 'pipe'});
+      const root = path.join(temporary, 'node_modules');
+      const original = path.join(root, 'domutils');
+      const directory = path.join(root, '.pnpm', `domutils@${baseline}`, 'node_modules/domutils');
+      fs.mkdirSync(path.dirname(directory), {recursive: true});
+      fs.renameSync(original, directory);
+      fs.symlinkSync(path.relative(root, directory), original);
+      const links = new Map([[original, fs.readlinkSync(original)]]);
+      for (const name of ['domhandler', 'dom-serializer', 'domelementtype']) {
+        const link = path.join(path.dirname(directory), name);
+        fs.symlinkSync(path.relative(path.dirname(link), path.join(root, name)), link);
+        links.set(link, fs.readlinkSync(link));
+      }
+      const consumers = `
+        import assert from 'node:assert/strict';
+        import fs from 'node:fs';
+        import path from 'node:path';
+        import {createRequire} from 'node:module';
+        const require = createRequire(process.argv[1]);
+        const assertPatchedDomutils = consumer => {
+          const resolved = createRequire(consumer).resolve('domutils');
+          assert.ok(fs.realpathSync(resolved).startsWith(process.argv[3] + path.sep),
+            'consumer resolved domutils outside the patched directory: ' + resolved);
+        };
+        assertPatchedDomutils(require.resolve('htmlparser2'));
+        const parser = require('htmlparser2');
+        const dom = createRequire(require.resolve('htmlparser2'))('domutils');
+        const document = parser.parseDocument('<div><p class="safe">中文 &amp; 🙂</p><p>other</p></div>');
+        assert.equal(dom.textContent(document), '中文 & 🙂other');
+        const serialized = dom.getOuterHTML(document);
+        assert.match(serialized, /<p class="safe">/);
+        assert.equal(dom.textContent(parser.parseDocument(serialized)), '中文 & 🙂other');
+        if (process.argv[2] === 'legacy') {
+          assertPatchedDomutils(createRequire(require.resolve('html-to-text')).resolve('htmlparser2'));
+          assert.equal(require('html-to-text').convert('<h1>safe</h1><p>中文 &amp; 🙂</p>'), 'SAFE\\n\\n中文 & 🙂');
+        } else {
+          assertPatchedDomutils(require.resolve('css-select'));
+          assert.equal(require('css-select').selectAll('div > p.safe', document).length, 1);
+        }
+        console.log('actual HTML parser, selector and text consumers passed');
+      `;
+      const checkConsumers = () => {
+        const result = run(consumers, path.join(temporary, 'package.json'), legacy ? 'legacy' : 'current', directory);
+        assert.equal(result.status, 0, result.stderr);
+        assert.match(result.stdout, /actual HTML parser, selector and text consumers passed/);
+      };
+      checkConsumers();
+      assert.throws(() => verifyDomutils(directory), error =>
+        /domutils repeatedly walked shared ancestors/.test(error.stderr?.toString()));
+      const feedProbe = `
+        import assert from 'node:assert/strict';
+        import {createRequire} from 'node:module';
+        const require = createRequire(process.argv[1]);
+        const {parseDocument} = require('htmlparser2');
+        const dom = require('domutils');
+        for (const [root, item] of [['rss', 'item'], ['feed', 'entry']]) {
+          const xml = '<' + root + '><channel>' + ('<' + item + '>').repeat(24) +
+            '<media:content url="safe" />'.repeat(24) + ('</' + item + '>').repeat(24) + '</channel></' + root + '>';
+          const feed = dom.getFeed(parseDocument(xml, {xmlMode: true}).children);
+          assert.equal(feed.items.length, 1, 'nested feed items multiplied media objects');
+          assert.equal(feed.items[0].media.length, 24);
+        }
+        console.log('actual parser nested RSS/Atom feed protection passed');
+      `;
+      const oldFeed = run(feedProbe, path.join(temporary, 'package.json'));
+      assert.equal(oldFeed.status, 1, oldFeed.stderr);
+      assert.match(oldFeed.stderr, /nested feed items multiplied media objects/);
+      const badPin = structuredClone(pins.domutils); badPin.sha512 = '0'.repeat(128);
+      await assert.rejects(patchRuntimePackages(root, {domutils: badPin}), {code: 'ERR_ASSERTION'});
+      assert.equal(JSON.parse(fs.readFileSync(path.join(directory, 'package.json'))).version, baseline);
+      const receipt = await patchRuntimePackages(root, {domutils: pins.domutils});
+      assert.equal(receipt[0].version, '4.1.0');
+      verifyDomutils(directory);
+      checkConsumers();
+      const fixedFeed = run(feedProbe, path.join(temporary, 'package.json'));
+      assert.equal(fixedFeed.status, 0, fixedFeed.stderr);
+      for (const [link, target] of links) assert.equal(fs.readlinkSync(link), target);
+      const packageFile = path.join(directory, 'package.json');
+      const bytes = fs.readFileSync(packageFile);
+      await patchRuntimePackages(root, {domutils: pins.domutils});
+      assert.deepEqual(fs.readFileSync(packageFile), bytes);
+      fs.writeFileSync(packageFile, JSON.stringify({...JSON.parse(bytes), version: '4.99.99'}));
+      await assert.rejects(patchRuntimePackages(root, {domutils: pins.domutils}), /unreviewed domutils version/);
+      fs.writeFileSync(packageFile, bytes);
+    } finally { fs.rmSync(temporary, {recursive: true}); }
+  }
+});
+
+test('repairs parse5 malformed surrogates with the actual entities graph and jsdom consumer', {timeout: 180000}, async () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'openclaw-parse5-runtime-'));
+  try {
+    fs.writeFileSync(path.join(temporary, 'package.json'), JSON.stringify({private: true,
+      dependencies: {parse5: '8.0.1', entities: '8.1.0', jsdom: '30.1.3',
+        'parse5-official': 'npm:parse5@8.1.1'}, overrides: {'parse5-official': {entities: '9.0.0'}}}));
+    execFileSync('npm', ['install', '--prefix', temporary, '--ignore-scripts', '--package-lock=false',
+      '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org'], {timeout: 120000, stdio: 'pipe'});
+    const root = path.join(temporary, 'node_modules');
+    const directory = path.join(root, '.pnpm/parse5@8.0.1/node_modules/parse5');
+    fs.mkdirSync(path.dirname(directory), {recursive: true});
+    fs.renameSync(path.join(root, 'parse5'), directory);
+    fs.symlinkSync(path.relative(root, directory), path.join(root, 'parse5'));
+    const entityLink = path.join(path.dirname(directory), 'entities');
+    fs.symlinkSync(path.relative(path.dirname(entityLink), path.join(root, 'entities')), entityLink);
+    const entityTarget = fs.readlinkSync(entityLink);
+    assert.throws(() => verifyParse5(directory), error => /RangeError: Invalid code point/.test(error.stderr?.toString()));
+    const badPin = structuredClone(pins.parse5); badPin.sha512 = '0'.repeat(128);
+    await assert.rejects(patchRuntimePackages(root, {parse5: badPin}), {code: 'ERR_ASSERTION'});
+    assert.equal(JSON.parse(fs.readFileSync(path.join(directory, 'package.json'))).version, '8.0.1');
+    const receipt = await patchRuntimePackages(root, {parse5: pins.parse5});
+    assert.equal(receipt[0].version, '8.1.1');
+    assert.deepEqual(receipt[0].changes.patches, ['entities-v8-decoder-compat']);
+    verifyParse5(directory);
+    assert.deepEqual(fs.readFileSync(path.join(directory, 'dist/tokenizer/preprocessor.js')),
+      fs.readFileSync(path.join(root, 'parse5-official/dist/tokenizer/preprocessor.js')),
+      'the official malformed-surrogate fix must remain unchanged');
+    const decoderComparison = run(`
+      import assert from 'node:assert/strict';
+      import fs from 'node:fs';
+      import path from 'node:path';
+      import {createRequire} from 'node:module';
+      import {pathToFileURL} from 'node:url';
+      const require = createRequire(process.argv[1]);
+      const fixedEntry = require.resolve('parse5');
+      assert.ok(fs.realpathSync(fixedEntry).startsWith(process.argv[2] + path.sep),
+        'differential probe resolved parse5 outside the patched directory');
+      const fixed = await import(pathToFileURL(fixedEntry));
+      const officialEntry = require.resolve('parse5-official');
+      const official = await import(pathToFileURL(officialEntry));
+      const decoderEntry = createRequire(officialEntry).resolve('entities/decode');
+      assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(decoderEntry), '../package.json'))).version, '9.0.0');
+      const tokenize = (parser, input, split) => {
+        const result = [];
+        const handler = Object.fromEntries(['onComment', 'onDoctype', 'onStartTag', 'onEndTag', 'onEof',
+          'onCharacter', 'onNullCharacter', 'onWhitespaceCharacter', 'onParseError'].map(name =>
+          [name, token => result.push([name, structuredClone(token)])]));
+        const tokenizer = new parser.Tokenizer({sourceCodeLocationInfo: true}, handler);
+        tokenizer.write(input.slice(0, split), false);
+        tokenizer.write(input.slice(split), true);
+        return result;
+      };
+      // Exercise every method parse5 calls: reusable startEntity, incremental write and EOF end,
+      // both decoding modes, consumed offsets, multi-code-point emissions and error callbacks.
+      const references = ['&amp;', '&copy', '&copy=', '&notin;', '&notit;', '&NotEqualTilde;', '&Afr;',
+        '&CounterClockwiseContourIntegral;', '&#128512;', '&#x1F600;', '&#0;', '&#xD800;',
+        '&#x110000;', '&#13;', '&#x;', '&#;', '&unknown;', '&amp', '&'];
+      let comparisons = 0;
+      for (const reference of references) {
+        for (const input of [reference, '<p a="' + reference + '" b=' + reference + '>' + reference + '</p>']) {
+          assert.equal(fixed.serialize(fixed.parseFragment(input)), official.serialize(official.parseFragment(input)));
+          for (let split = 0; split <= input.length; split++) {
+            assert.deepEqual(tokenize(fixed, input, split), tokenize(official, input, split), input + ' at split ' + split);
+            comparisons++;
+          }
+        }
+      }
+      console.log('entities v8/v9 tokenizer API differential passed: ' + comparisons + ' chunk boundaries');
+    `, path.join(temporary, 'package.json'), directory);
+    assert.equal(decoderComparison.status, 0, decoderComparison.stderr);
+    assert.match(decoderComparison.stdout, /entities v8\/v9 tokenizer API differential passed/);
+    console.log(decoderComparison.stdout.trim());
+    const jsdom = run(`
+      import assert from 'node:assert/strict';
+      import fs from 'node:fs';
+      import path from 'node:path';
+      import {createRequire} from 'node:module';
+      const require = createRequire(process.argv[1]);
+      const jsdomEntry = require.resolve('jsdom');
+      const resolved = createRequire(jsdomEntry).resolve('parse5');
+      assert.ok(fs.realpathSync(resolved).startsWith(process.argv[2] + path.sep),
+        'jsdom resolved parse5 outside the patched directory: ' + resolved);
+      const {JSDOM} = require('jsdom');
+      const dom = new JSDOM('<!doctype html><html><body><p title="&NotEqualTilde;">中文 &amp; 😀</p></body></html>');
+      assert.equal(dom.window.document.querySelector('p').textContent, '中文 & 😀');
+      assert.equal(dom.window.document.querySelector('p').title, '≂̸');
+      dom.window.close();
+      const malformed = new JSDOM('<a\\uDC00\\uDC00>safe</a>');
+      assert.equal(malformed.window.document.body.textContent, 'safe');
+      malformed.window.close();
+      console.log('actual jsdom entity decoding and malformed-surrogate consumer passed');
+    `, path.join(temporary, 'package.json'), directory);
+    assert.equal(jsdom.status, 0, jsdom.stderr);
+    assert.equal(fs.readlinkSync(entityLink), entityTarget);
+    const packageFile = path.join(directory, 'package.json');
+    const bytes = fs.readFileSync(packageFile);
+    const tokenizerFile = path.join(directory, 'dist/tokenizer/index.js');
+    const tokenizer = fs.readFileSync(tokenizerFile);
+    await patchRuntimePackages(root, {parse5: pins.parse5});
+    assert.deepEqual(fs.readFileSync(packageFile), bytes);
+    assert.deepEqual(fs.readFileSync(tokenizerFile), tokenizer);
+    fs.writeFileSync(packageFile, JSON.stringify({...JSON.parse(bytes), version: '8.99.99'}));
+    await assert.rejects(patchRuntimePackages(root, {parse5: pins.parse5}), /unreviewed parse5 version/);
+    fs.writeFileSync(packageFile, bytes);
+  } finally { fs.rmSync(temporary, {recursive: true}); }
+});
 
 test('upgrades the actual v2026.12.12 qs package and still rejects unreviewed versions', {timeout: 120000}, async () => {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'openclaw-current-qs-'));

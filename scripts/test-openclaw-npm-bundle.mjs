@@ -146,7 +146,7 @@ test('repairs the complete real npm 12.2.1 pnpm bundle and preserves its CLI', {
     assert.equal(result.status, 0, result.stderr || result.stdout);
     assert.match(result.stdout, /without an orphan stream/);
     const unknownVersions = {'brace-expansion': '5.1.1', undici: '6.29.3',
-      'ip-address': '10.7.8', 'postcss-selector-parser': '7.2.2', tar: '8.0.6'};
+      'ip-address': '10.7.9', 'postcss-selector-parser': '7.2.2', tar: '8.0.6'};
     for (const [name, version] of Object.entries(unknownVersions)) {
       const packageFile = path.join(bundled(name), 'package.json');
       const repairedPackage = fs.readFileSync(packageFile);
@@ -346,4 +346,142 @@ test('repairs the actual pnpm npm distribution networking and selector dependenc
   } finally {
     fs.rmSync(temporary, {recursive: true});
   }
+});
+
+const templateConsumerProbe = String.raw`
+  import assert from 'node:assert/strict';
+  import fs from 'node:fs';
+  import {createRequire} from 'node:module';
+  const consumer = process.argv[1];
+  const specifier = fs.readFileSync(consumer, 'utf8').match(/^const promzard = require\('([^']+)'\)/m)[1];
+  const template = createRequire(consumer)(specifier);
+  globalThis.rfContextKeyExecuted = false;
+  const context = {'α = (globalThis.rfContextKeyExecuted = true)': undefined};
+  if (process.argv[2] === 'original') {
+    await template.fromBuffer('module.exports = {trusted: true}', context);
+    assert.equal(globalThis.rfContextKeyExecuted, true);
+    console.log('RED: trusted template executed an untrusted Unicode context key');
+  } else {
+    await assert.rejects(template.fromBuffer('module.exports = {trusted: true}', context),
+      /Context property names must be valid JavaScript identifiers/);
+    assert.equal(globalThis.rfContextKeyExecuted, false);
+    const data = await template.fromBuffer('module.exports = {unicode: 名称, asyncValue: async () => 7, callbackValue: cb => cb(null, 8)}', {名称: 'works'});
+    assert.deepEqual(data, {unicode: 'works', asyncValue: 7, callbackValue: 8});
+    const random = Math.random;
+    let calls = 0;
+    try {
+      Math.random = () => ++calls === 1 ? 0.125 : 0.25;
+      await assert.rejects(template.fromBuffer('throw new Error("trusted fixture error")'), /trusted fixture error/);
+      for (let i = 0; i < 2; i++) {
+        calls = 0;
+        const result = await template.fromBuffer('module.exports = {filename: __filename}');
+        assert.equal(result.filename, '\0' + 0.125);
+        assert.equal(calls, 1, 'fromBuffer retained a failed or successful buffer');
+      }
+    } finally { Math.random = random; }
+    console.log('GREEN: context keys, Unicode, async/callback exports and buffer cleanup passed');
+  }
+`;
+
+function installTemplateNpm(temporary, version) {
+  fs.writeFileSync(path.join(temporary, 'package.json'), JSON.stringify({private: true, dependencies: {npm: version}}));
+  execFileSync('npm', ['install', '--prefix', temporary, '--ignore-scripts', '--package-lock=false',
+    '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org'], {timeout: 120000, stdio: 'pipe'});
+  return path.join(temporary, 'node_modules');
+}
+
+for (const version of ['11.21.3', '12.2.1']) {
+  test(`retires vulnerable promzard through the real npm ${version} init consumer`, {timeout: 150000}, async () => {
+    const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'openclaw-npm-template-'));
+    try {
+      const root = installTemplateNpm(temporary, version);
+      const npm = path.join(root, 'npm');
+      const consumer = path.join(npm, 'node_modules/init-package-json/lib/init-package-json.js');
+      const originalPackage = fs.readFileSync(path.join(npm, 'package.json'));
+      const originalLicense = fs.readFileSync(path.join(npm, 'node_modules/promzard/LICENSE'));
+      const probe = phase => spawnSync(process.execPath, ['--input-type=module', '-e', templateConsumerProbe, consumer, phase],
+        {encoding: 'utf8', timeout: 15000});
+      const red = probe('original');
+      assert.equal(red.status, 0, red.stderr || red.stdout);
+      assert.match(red.stdout, /RED: trusted template executed/);
+      console.log(red.stdout.trim());
+      await patchNpmBundles(root, {});
+      const green = probe('repaired');
+      assert.equal(green.status, 0, green.stderr || green.stdout);
+      console.log(green.stdout.trim());
+      const init = path.dirname(path.dirname(consumer));
+      const pkg = JSON.parse(fs.readFileSync(path.join(init, 'package.json')));
+      assert.equal(pkg.dependencies.promzard, undefined);
+      assert.ok(pkg['release-factory'].template_source.startsWith('promzard@'));
+      assert.deepEqual(fs.readFileSync(path.join(init, 'lib/release-factory-template.LICENSE')), originalLicense);
+      assert.equal(fs.existsSync(path.join(npm, 'node_modules/promzard')), false);
+      assert.deepEqual(fs.readFileSync(path.join(npm, 'package.json')), originalPackage);
+      const project = path.join(temporary, 'project');
+      fs.mkdirSync(project);
+      const cli = path.join(npm, 'bin/npm-cli.js');
+      const env = {...process.env, npm_config_userconfig: path.join(temporary, 'empty.npmrc'), npm_config_cache: path.join(temporary, 'cache')};
+      execFileSync(process.execPath, [cli, 'init', '--yes', '--silent'], {cwd: project, env, timeout: 15000, stdio: 'pipe'});
+      assert.equal(JSON.parse(fs.readFileSync(path.join(project, 'package.json'))).name, 'project');
+      const input = path.join(temporary, 'custom-init.cjs');
+      fs.writeFileSync(input, 'module.exports = {name: "custom-template", version: "2.3.4", description: cb => cb(null, "callback works"), author: async () => "Fixture Author"}\n');
+      execFileSync(process.execPath, [cli, 'init', '--yes', '--silent', '--init-module', input], {cwd: project, env, timeout: 15000, stdio: 'pipe'});
+      const custom = JSON.parse(fs.readFileSync(path.join(project, 'package.json')));
+      assert.equal(custom.name, 'custom-template');
+      assert.equal(custom.version, '2.3.4');
+      assert.equal(custom.description, 'callback works');
+      assert.equal(custom.author, 'Fixture Author');
+      execFileSync(process.execPath, [cli, 'init', '--yes', '--silent', '--init-module', path.join(temporary, 'missing.cjs')],
+        {cwd: project, env, timeout: 15000, stdio: 'pipe'});
+      assert.equal(JSON.parse(fs.readFileSync(path.join(project, 'package.json'))).name, 'custom-template');
+      await patchNpmBundles(root, {});
+    } finally { fs.rmSync(temporary, {recursive: true}); }
+  });
+}
+
+test('refuses unreviewed npm template sources, consumers and symlinks before writing', {timeout: 150000}, async () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'openclaw-npm-template-guard-'));
+  try {
+    const root = installTemplateNpm(temporary, '12.2.1');
+    const npm = path.join(root, 'npm');
+    const snapshot = () => {
+      const entries = [];
+      const walk = directory => {
+        for (const name of fs.readdirSync(directory).sort()) {
+          const file = path.join(directory, name), stat = fs.lstatSync(file);
+          if (stat.isDirectory()) walk(file);
+          else entries.push([path.relative(npm, file), stat.isSymbolicLink() ? fs.readlinkSync(file) : fs.readFileSync(file).toString('base64')]);
+        }
+      };
+      walk(npm);
+      return entries;
+    };
+    for (const [relative, expected] of [
+      ['node_modules/promzard/lib/index.js', /unreviewed npm template source/],
+      ['node_modules/init-package-json/lib/init-package-json.js', /unreviewed npm template consumer/],
+    ]) {
+      const file = path.join(npm, relative), original = fs.readFileSync(file);
+      fs.appendFileSync(file, '\n// unreviewed fixture change\n');
+      const before = snapshot();
+      await assert.rejects(patchNpmBundles(root, {}), expected);
+      assert.deepEqual(snapshot(), before);
+      fs.writeFileSync(file, original);
+    }
+    const file = path.join(npm, 'node_modules/promzard/lib/index.js');
+    const original = fs.readFileSync(file), outside = path.join(temporary, 'outside.js');
+    fs.writeFileSync(outside, original);
+    fs.unlinkSync(file);
+    fs.symlinkSync(outside, file);
+    const before = snapshot();
+    await assert.rejects(patchNpmBundles(root, {}), /unexpected npm template/);
+    assert.deepEqual(snapshot(), before);
+    assert.deepEqual(fs.readFileSync(outside), original);
+    fs.unlinkSync(file);
+    fs.writeFileSync(file, original);
+    await patchNpmBundles(root, {});
+    const helper = path.join(npm, 'node_modules/init-package-json/lib/release-factory-template.cjs');
+    fs.appendFileSync(helper, '\n// unreviewed helper drift\n');
+    const changed = snapshot();
+    await assert.rejects(patchNpmBundles(root, {}), /unreviewed npm template helper/);
+    assert.deepEqual(snapshot(), changed);
+  } finally { fs.rmSync(temporary, {recursive: true}); }
 });

@@ -16,6 +16,7 @@ const reviewedPayloads = {
       'lib/index.js': '3cf296392561a883bf0fc8436a689af13ec3462b1c64f0bcbd60473e18147cfe',
       'native/build.mjs': '149266c8ddb1e4c977f78a18d45af274b1c4aad64915ec4a2a751a8415ed78bf',
     },
+    files: 26,
     bytes: 164909,
     windowsHash: 'fb2e63cf4946884cef179ef9b324835ca624ced69011a78a9141650e7c877866',
   },
@@ -26,6 +27,7 @@ const reviewedPayloads = {
       'lib/index.js': '15cd3a1177748bdd9516e3ff71eb49b703146dcabca48491f705a46d0ad8979d',
       'native/build.mjs': '25ce32a659a9041d9325ca156d8924565178b3d2171a4ca9afd86425253de1f3',
     },
+    files: 26,
     bytes: 172750,
     windowsHash: '7e8c6dfad7a5df5b8686cb2539161701797230450868b9cf48c11efa108b26a5',
   },
@@ -38,8 +40,22 @@ const reviewedPayloads = {
       'lib/index.js': '15cd3a1177748bdd9516e3ff71eb49b703146dcabca48491f705a46d0ad8979d',
       'native/build.mjs': '25ce32a659a9041d9325ca156d8924565178b3d2171a4ca9afd86425253de1f3',
     },
+    files: 26,
     bytes: 172750,
     windowsHash: '7e8c6dfad7a5df5b8686cb2539161701797230450868b9cf48c11efa108b26a5',
+  },
+  // alpha.1 retains the Linux skip branch and ships 28 reviewed Windows files.
+  // https://github.com/deepseek-ai/deepseek-harness/tree/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/computer-use/cua-animations
+  '0.4.0-alpha.1': {
+    retainedHashes: {
+      'src/index.ts': 'cfa8750b68d2ada710b51b24ac3f52655ea608cbbe1be6ec91c76d4b3bf470f7',
+      'src/animator.ts': '1aedebc6bd473bf11d2522b60f08f5a04397dc682e40cc647b04ae68dedbce72',
+      'lib/index.js': '51255c9112201e07dc7a0a307214537971031d0899b05ef1eeea4a3de9ff355c',
+      'native/build.mjs': '25ce32a659a9041d9325ca156d8924565178b3d2171a4ca9afd86425253de1f3',
+    },
+    files: 28,
+    bytes: 217585,
+    windowsHash: '3cc276c738cd908ce5b2ca33fde9ecf87336a444f19d5965dadbb3155adfd57d',
   },
 }
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -88,7 +104,7 @@ export async function pruneWindowsAnimator(runtimeRoot, { apply = false } = {}) 
       || runtime.dependencies?.['@deepseek-ai/dsh'] !== runtime.version) {
     throw new Error('unreviewed DeepSeek Harness runtime identity')
   }
-  const { retainedHashes, bytes, windowsHash } = payload
+  const { retainedHashes, files: expectedFiles, bytes, windowsHash } = payload
   const packageRoot = join(root, 'node_modules', '@deepseek-ai', 'dsh-cua-animations')
   for (const path of ['node_modules', 'node_modules/@deepseek-ai', 'node_modules/@deepseek-ai/dsh-cua-animations']) {
     await requirePath(join(root, path), true)
@@ -114,7 +130,7 @@ export async function pruneWindowsAnimator(runtimeRoot, { apply = false } = {}) 
   await requirePath(target, true)
   const { files, directories } = await inspectWindows(target)
   if (JSON.stringify(directories) !== JSON.stringify(['animator', 'tests'])
-      || files.length !== 26 || files.reduce((total, file) => total + file.bytes, 0) !== bytes
+      || files.length !== expectedFiles || files.reduce((total, file) => total + file.bytes, 0) !== bytes
       || sha256(`${JSON.stringify(files)}\n`) !== windowsHash) {
     throw new Error('unreviewed Windows animator payload layout or bytes')
   }
