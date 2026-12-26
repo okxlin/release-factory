@@ -143,6 +143,19 @@
       "url": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz",
       "sha512": "f013cadabfac2960bcb038a74702f0ac532ada55d3041c33618101f4b882ce77ccbab3a2e053af41f96add738b186f873dd3125697be93fb3debe02d0c43a03e"
     },
+    "domutils": {
+      "from": ["3.2.2", "4.0.2"],
+      "version": "4.1.0",
+      "url": "https://registry.npmjs.org/domutils/-/domutils-4.1.0.tgz",
+      "sha512": "da3d8c83bbbbcf9b71f486f67abf36db7f52712b2cc554e4e71711a635d4a288605aeae88bb6b327bc3b0e605a16511498a457d4e18715e8b66b29be10ee65ea",
+      "compatibility": {"3.2.2": "v3"}
+    },
+    "parse5": {
+      "from": ["8.0.1"],
+      "version": "8.1.1",
+      "url": "https://registry.npmjs.org/parse5/-/parse5-8.1.1.tgz",
+      "sha512": "11c47fe960dc53b6f6377bd04b12802c293d9571ad50c4315e2a34d3c38430113491abeeffb24b7c111e14fce2e379cca950d26c49f74022be04c09cf733bfff"
+    },
     "ws": {
       "from": ["8.22.0", "8.23.0", "8.23.1", "8.23.2"],
       "version": "8.23.4",
