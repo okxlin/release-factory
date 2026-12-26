@@ -15,9 +15,11 @@
 
 留空版本的手动发布会从 DeepSeek Harness GitHub Releases 选择最高的非 draft `dsh-v*` 源码版本，校验对应 tag、commit 和源码归档 SHA-256 后构建，并发布匹配的 `<DSH_VERSION>` 和 `<DSH_VERSION>-workstation` 标签；因此上游源码版本可以在发布到 npm 之前进入镜像。手动显式传入 `dsh-v*` 可以选择指定的源码 release。输入匹配仓库固定的源码版本时沿用源码构建；其他版本或 dist-tag 通过 npm 解析，解析结果若匹配源码 pin 仍会走源码构建。`image/dsh-source.json` 保留可复现的本地/PR 基线，未来源码 release 不需要修改 Dockerfile。手动工作流也可覆盖发布标签。AppStore `latest` 通道使用浮动标签，编号 AppStore 版本使用匹配的版本标签。
 
-当前提交的源码基线是 [0.3.0-rc.2](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.2)。该基线包含 PTC 包名 `ptc-runtime` 和 workflow 执行器 `workflow-ptc`；使用旧名称的自定义 profile 需要更新。DeepSeek 现在默认使用 Messages 协议；手动配置的旧官方 API 根地址应删除或改为 `https://api.deepseek.com/anthropic`，自定义 provider URL 不受影响。
+当前提交的源码基线是 [0.4.0-alpha.1](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.0-alpha.1)。该基线包含 PTC 包名 `ptc-runtime` 和 workflow 执行器 `workflow-ptc`；使用旧名称的自定义 profile 需要更新。DeepSeek 现在默认使用 Messages 协议；手动配置的旧官方 API 根地址应删除或改为 `https://api.deepseek.com/anthropic`，自定义 provider URL 不受影响。
 
 构建版本、基础镜像 digest、源码和工具校验和集中保存在 [`image/components.lock.json`](image/components.lock.json)。Python 依赖使用独立的 [`image/python-requirements.lock`](image/python-requirements.lock)，旧版 npm 路径保留自己的 [package.json](image/package.json) 和 [pnpm-lock.yaml](image/pnpm-lock.yaml)。[`image/dsh-source.json`](image/dsh-source.json) 把源码归档绑定到确定的 commit 和 SHA-256。本地构建与 CI 都通过 `scripts/component-inputs.py` 解析参数，常规组件更新无需手改 Dockerfile 指令。源码构建当前仍由 npm 安装本地打包的 runtime tarball，依赖审计检查这棵实际安装树。
+
+Workstation npm 独立固定 tar 8.2.1，修复其 bundle 内的 tar 漏洞。源码哈希检查保护 npm 11 消费者到 [tar 8 API](https://github.com/isaacs/node-tar/tree/v8.2.1#migration-from-version-7) 的迁移；未知 npm 源码或 tar 版本仍需审阅。组件检查会报告它们的新版本，自动刷新在审阅完成前保留这两个 pin。构建与 workstation smoke 会实际检查 pack、install、离线缓存、diff、stage 下载、node-gyp、文件权限及输入/checksum 完整结束后，才接受这个 bundle。
 
 Caddy 使用校验和固定的源码版本编译；[官方 builder 镜像](https://github.com/docker-library/official-images/blob/master/library/caddy) 按同一主次版本线选择并固定 digest，使新源码补丁版无需等待对应 Docker 标签发布。构建仍会检查产物的 Caddy 版本。
 

@@ -46,12 +46,17 @@ function verifyLinuxConsumer() {
 
 assert.equal(process.platform, 'linux')
 const runtime = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
-const expectedBytes = { '0.3.0-rc.2': 164909, '0.3.0-rc.4': 172750, '0.3.0-rc.5': 172750 }
-assert.ok(Object.hasOwn(expectedBytes, runtime.version), 'the runtime must have a reviewed payload')
+const expectedPayloads = {
+  '0.3.0-rc.2': { files: 26, bytes: 164909 },
+  '0.3.0-rc.4': { files: 26, bytes: 172750 },
+  '0.3.0-rc.5': { files: 26, bytes: 172750 },
+  '0.4.0-alpha.1': { files: 28, bytes: 217585 },
+}
+assert.ok(Object.hasOwn(expectedPayloads, runtime.version), 'the runtime must have a reviewed payload')
 const before = await hashes(packageRoot)
 const preview = await pruneWindowsAnimator(root)
-assert.equal(preview.files, 26)
-assert.equal(preview.bytes, expectedBytes[runtime.version])
+assert.equal(preview.files, expectedPayloads[runtime.version].files)
+assert.equal(preview.bytes, expectedPayloads[runtime.version].bytes)
 assert.deepEqual(await hashes(packageRoot), before, 'preview must not change any package bytes')
 verifyLinuxConsumer()
 

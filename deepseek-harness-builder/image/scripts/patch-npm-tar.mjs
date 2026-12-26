@@ -2,7 +2,7 @@
 
 // npm 11's bundled consumers still use tar 7's Minipass API. Migrate the
 // reviewed call sites to tar 8, leaving parsing and extraction to upstream.
-// https://github.com/isaacs/node-tar/tree/v8.1.9#migration-from-version-7
+// https://github.com/isaacs/node-tar/tree/v8.2.1#migration-from-version-7
 import { createHash } from 'node:crypto'
 import { lstat, readFile, realpath, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -102,7 +102,7 @@ const manifests = [
 ]
 
 export async function patchNpmTar(root, version) {
-  if (version !== '8.1.9') throw new Error(`unreviewed npm tar version: ${version}`)
+  if (version !== '8.2.1') throw new Error(`unreviewed npm tar version: ${version}`)
   const canonicalRoot = await realpath(root)
   const updates = []
   const readTarget = async path => {

@@ -2,7 +2,7 @@
 
 // tar can stop at its archive EOF before the source finishes its integrity check.
 // Borrow its iterator without cancelling it, and drain only after tar succeeds.
-// Source: https://github.com/isaacs/node-tar/blob/v8.1.9/src/entries.ts
+// Source: https://github.com/isaacs/node-tar/blob/v8.2.1/src/entries.ts
 async function withTarInput (source, consume) {
   const iterator = source[Symbol.asyncIterator]()
   let sourceError

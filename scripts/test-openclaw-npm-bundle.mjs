@@ -146,7 +146,7 @@ test('repairs the complete real npm 12.2.1 pnpm bundle and preserves its CLI', {
     assert.equal(result.status, 0, result.stderr || result.stdout);
     assert.match(result.stdout, /without an orphan stream/);
     const unknownVersions = {'brace-expansion': '5.1.1', undici: '6.29.3',
-      'ip-address': '10.7.8', 'postcss-selector-parser': '7.2.2', tar: '8.0.6'};
+      'ip-address': '10.7.9', 'postcss-selector-parser': '7.2.2', tar: '8.0.6'};
     for (const [name, version] of Object.entries(unknownVersions)) {
       const packageFile = path.join(bundled(name), 'package.json');
       const repairedPackage = fs.readFileSync(packageFile);

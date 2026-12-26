@@ -79,9 +79,12 @@ async function patchSettingsMirror() {
   // rc.3 changes the emitted bundle; its Host persistence and rejection
   // behavior is checked against the complete checksum-verified browser bundle.
   // https://github.com/deepseek-ai/deepseek-harness/blob/38a6a5c965aa99ab525161efb7cc5cf1fe62fced/packages/client/ui-settings/src/client/index.ts
+  // alpha.1 adds schema validation while retaining authenticated Host writes.
+  // https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/client/ui-settings/src/client/index.ts
   const reviewedHostBundles = new Set([
     '0555eec2df1ca392a1167e637f287ac9963dbd2b0a230089c2a41be079c490e3',
     'ebf76f56c79225a3bf484345305ee042f89ed13edd73cc76f8b16766628a17e6',
+    '2fd0248b91df73239f2d094330f7e401860e4095556069917181da1ff8218611',
   ])
   if (reviewedHostBundles.has(createHash('sha256').update(source).digest('hex'))) {
     process.stdout.write(`[dsh-patch] verified upstream Host settings implementation: ${target}\n`)
