@@ -51,6 +51,7 @@ const expectedPayloads = {
   '0.3.0-rc.4': { files: 26, bytes: 172750 },
   '0.3.0-rc.5': { files: 26, bytes: 172750 },
   '0.4.0-alpha.1': { files: 28, bytes: 217585 },
+  '0.4.0-alpha.2': { files: 28, bytes: 217585 },
 }
 assert.ok(Object.hasOwn(expectedPayloads, runtime.version), 'the runtime must have a reviewed payload')
 const before = await hashes(packageRoot)
