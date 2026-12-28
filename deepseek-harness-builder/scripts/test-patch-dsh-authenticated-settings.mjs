@@ -145,6 +145,7 @@ for (const [version, integrity] of [
   ['0.2.2-rc.5', '4yyASIRM0tkDCeblxVeTsaJ5cGNZ9SMcgeHvjLDfWFK5WpasZHkHKp7rvu5Oil1qsQenLy1Y0nZCl99EvGP5Jw=='],
   ['0.4.0-alpha.1', 'dLdrCIVcvBthm58c/cFf5WH+bN18WAWqKtyyGUbtTftlY31mN4l4XuSYd4/jz3si6pAC54PVS3fp6Ca5VjP+kQ=='],
   ['0.4.0-alpha.2', 'nO07aG3m2BLW119g024i66W05Uv/7Ml1wxiGYgxWNgdFuj2Jj1vwqhdvKXavT9GZLINE+yQN8oHuLr0SFMtOEw=='],
+  ['0.4.0-rc.1', 'UkpUepxij6Z+6TxThWXbc5hTrll3k933RrHj7YI9fdJW/GsemFZv3s9nX8EwNO03wm4DlqkPo6NISHKMD5f/cw=='],
 ]) {
   test(`reviewed ${version} bundle persists remote preferences and preserves Host rejection`,
     t => verifyReviewedBundle(t, version, integrity))
