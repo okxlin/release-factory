@@ -75,6 +75,7 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
   const bracePackage = path.join(editorConfig, 'node_modules/editorconfig/node_modules/brace-expansion/package.json');
   const vscode = path.join(root, 'lib/vscode');
   const versions = new Map([
+    ['node_modules/ws', '8.23.0'],
     ['node_modules/body-parser', '2.3.0'],
     ['node_modules/follow-redirects', '1.16.0'],
     ['lib/vscode/node_modules/ws', '8.21.0'],
@@ -95,7 +96,7 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
   }
   try {
     assert.equal(installEditorConfig(extensions), editorConfig);
-    install(root, {'body-parser': '2.3.0', 'follow-redirects': '1.16.0', express: '5.2.1'});
+    install(root, {'body-parser': '2.3.0', 'follow-redirects': '1.16.0', express: '5.2.1', ws: '8.23.0'});
     install(vscode, {ws: '8.21.0', zod: '4.4.3', 'copilot-zod': 'npm:zod@4.3.6', '@vscode/sandbox-runtime': '0.0.1'});
     const copilot = path.join(vscode, 'node_modules/@github/copilot-sdk/node_modules');
     fs.mkdirSync(copilot, {recursive: true});
@@ -121,6 +122,7 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
       [path.join(editorConfig, 'package.json'), '0.18.3', /unreviewed EditorConfig extension version/],
       [path.join(editorConfig, 'node_modules/editorconfig/package.json'), '3.0.3', /unreviewed editorconfig consumer version/],
       [bracePackage, '5.0.12', /unreviewed brace-expansion version/],
+      [path.join(root, 'node_modules/ws/package.json'), '8.23.1', /unreviewed ws version/],
       [path.join(vscode, 'node_modules/ws/package.json'), '8.21.1', /unreviewed ws version/],
     ]) {
       const original = fs.readFileSync(file);
@@ -154,6 +156,15 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
     assert.throws(patch, /unexpected dependency path/);
     fs.unlinkSync(parser);
     fs.renameSync(outside, parser);
+    unchanged();
+
+    const rootWs = path.join(root, 'node_modules/ws');
+    const outsideWs = path.join(temporary, 'outside-root-ws');
+    fs.renameSync(rootWs, outsideWs);
+    fs.symlinkSync(outsideWs, rootWs);
+    assert.throws(patch, /unexpected dependency path/);
+    fs.unlinkSync(rootWs);
+    fs.renameSync(outsideWs, rootWs);
     unchanged();
 
     const brace = path.dirname(bracePackage);
@@ -195,6 +206,8 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
       patch();
     } finally {fs.renameSync = rename;}
     assert.equal(JSON.parse(fs.readFileSync(bracePackage)).version, '5.1.6');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'node_modules/ws/package.json'))).version, '8.23.4',
+      'code-server must replace its own vulnerable WebSocket dependency');
     const sandboxPackage = JSON.parse(fs.readFileSync(path.join(root,
       'lib/vscode/node_modules/@vscode/sandbox-runtime/node_modules/zod/package.json')));
     assert.equal(sandboxPackage.main, './v3/index.cjs');
@@ -207,7 +220,7 @@ test('repairs real code-server dependency layouts and preserves the sandbox v3 c
     console.log('Verified content-hash idempotency of code-server and EditorConfig dependency trees');
 
     // code-server 4.145.2 bundles this newer upstream redirect client.
-    install(root, {'body-parser': '2.3.0', 'follow-redirects': '1.16.2', express: '5.2.1'});
+    install(root, {'body-parser': '2.3.0', 'follow-redirects': '1.16.2', express: '5.2.1', ws: '8.23.0'});
     const redirectsPackage = path.join(root, 'node_modules/follow-redirects/package.json');
     const originalRedirects = fs.readFileSync(redirectsPackage);
     fs.writeFileSync(redirectsPackage, JSON.stringify({...JSON.parse(originalRedirects), version: '1.17.0'}));
