@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import {patchRuntimePackages, verifyDomutils, verifyParse5, verifyRuntimePackage} from '../openclaw-builder/image/patch-vendored-deps.mjs';
+import {patchRuntimePackages, verifyDomutils, verifyHonoSecurityUpdates, verifyParse5, verifyRuntimePackage} from '../openclaw-builder/image/patch-vendored-deps.mjs';
 
 const pins = JSON.parse(fs.readFileSync(new URL('../openclaw-builder/configs/components.json', import.meta.url))).runtime_packages;
 const names = ['qs', 'body-parser', 'dompurify', 'undici', 'joi'];
@@ -409,6 +409,110 @@ const domPurifyRegression = `
     console.log('DOMPurify ' + process.argv[3] + ' protection passed');
   } finally { win.close(); }
 `;
+
+// GHSA-jjh2-wf8h-9r64 and GHSA-rx95-p69q-c54q: use the actual DOM and application hook.
+const domPurifyRecentRegression = `
+  import assert from 'node:assert/strict';
+  import {createRequire} from 'node:module';
+  import path from 'node:path';
+  const require = createRequire(path.join(process.argv[2], 'package.json'));
+  const {JSDOM} = require('jsdom');
+  const createDOMPurify = require(process.argv[1]);
+  const win = new JSDOM('<!doctype html><body></body>', {url: 'https://openclaw.test/'}).window;
+  try {
+    if (process.argv[3] === 'pollution') {
+      const purifier = createDOMPurify(win);
+      const dirty = '<img src=x onerror=alert(1)><b>safe</b>';
+      const config = {ALLOWED_TAGS: ['b'], ALLOWED_ATTR: ['title']};
+      assert.equal(purifier.sanitize(dirty, config), '<b>safe</b>');
+      Object.prototype.base = {img: true, src: true, onerror: true};
+      try {
+        assert.equal(purifier.sanitize(dirty, config), '<b>safe</b>', 'pollution widened the DOMPurify allow-list');
+        assert.equal(purifier.sanitize(dirty), '<img src="x"><b>safe</b>');
+      } finally { delete Object.prototype.base; }
+    } else {
+      for (const [input, attribute, hook] of [['node', 'HREF', true], ['node', 'href', true],
+        ['string', 'HREF', true], ['node', 'HREF', false]]) {
+        const purifier = createDOMPurify(win);
+        if (hook) purifier.addHook('uponSanitizeAttribute', (_node, event) => {
+          if (event.attrName === 'href' && event.attrValue.startsWith('javascript:')) event.attrValue = '#blocked';
+        });
+        const node = new win.DOMParser().parseFromString('<div xmlns="http://www.w3.org/1999/xhtml">' +
+          '<a ' + attribute + '="javascript:void(0)">safe</a></div>', 'application/xhtml+xml').documentElement;
+        const clean = purifier.sanitize(input === 'node' ? node : node.outerHTML);
+        const host = win.document.createElement('div');
+        host.innerHTML = clean;
+        const link = host.querySelector('a');
+        assert.ok(link);
+        assert.notEqual(link.protocol, 'javascript:', 'case-preserved DOMPurify href survived the application hook');
+        if (hook) assert.equal(link.getAttribute('href'), '#blocked');
+      }
+    }
+    console.log('DOMPurify ' + process.argv[3] + ' protection passed');
+  } finally { win.close(); }
+`;
+
+test('repairs recent Hono and DOMPurify regressions while preserving current serialization consumers', {timeout: 180000}, async () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'openclaw-recent-runtime-'));
+  const baseline = {hono: '4.13.27', dompurify: '3.5.2', seroval: '1.9.4'};
+  const selected = Object.fromEntries(Object.keys(baseline).map(name => [name, pins[name]]));
+  try {
+    fs.writeFileSync(path.join(temporary, 'package.json'), JSON.stringify({private: true,
+      dependencies: {...baseline, jsdom: '27.0.1'}}));
+    execFileSync('npm', ['install', '--prefix', temporary, '--ignore-scripts', '--package-lock=false',
+      '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org'], {timeout: 120000, stdio: 'pipe'});
+    const root = path.join(temporary, 'node_modules');
+    const directories = {}, links = new Map();
+    for (const [name, version] of Object.entries(baseline)) {
+      const original = path.join(root, name);
+      const directory = path.join(root, '.pnpm', name + '@' + version, 'node_modules', name);
+      fs.mkdirSync(path.dirname(directory), {recursive: true});
+      fs.renameSync(original, directory);
+      fs.symlinkSync(path.relative(root, directory), original);
+      directories[name] = directory;
+      links.set(original, fs.readlinkSync(original));
+    }
+    for (const [control, signal] of [['head', /HEAD did not cancel/], ['content-type', /200 !== 400/],
+      ['promise', /Promise root emitted unescaped HTML/], ['content-type-work', /Content-Type parsing exceeded/]]) {
+      assert.throws(() => verifyHonoSecurityUpdates(directories.hono, control), error =>
+        control === 'content-type-work' && error.code === 'ETIMEDOUT' || signal.test(error.stderr?.toString()));
+    }
+    for (const [control, signal] of [['pollution', /pollution widened/], ['attribute-case', /case-preserved DOMPurify href/]]) {
+      const result = run(domPurifyRecentRegression, directories.dompurify, temporary, control);
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, signal);
+    }
+    // Current 1.9.4 already passes the earlier expression-serialization guards.
+    verifyRuntimePackage('seroval', directories.seroval);
+    const bad = structuredClone(selected); bad.hono.sha512 = '0'.repeat(128);
+    await assert.rejects(patchRuntimePackages(root, bad), {code: 'ERR_ASSERTION'});
+    for (const [name, version] of Object.entries(baseline)) {
+      assert.equal(JSON.parse(fs.readFileSync(path.join(directories[name], 'package.json'))).version, version);
+    }
+    const receipt = await patchRuntimePackages(root, selected);
+    assert.equal(receipt.length, Object.keys(selected).length);
+    for (const name of Object.keys(selected)) {
+      assert.equal(JSON.parse(fs.readFileSync(path.join(directories[name], 'package.json'))).version, selected[name].version);
+    }
+    for (const control of ['shadow', 'hook']) {
+      checkPassed(run(domPurifyRegression, directories.dompurify, temporary, control), /DOMPurify .* protection passed/);
+    }
+    for (const control of ['pollution', 'attribute-case']) {
+      checkPassed(run(domPurifyRecentRegression, directories.dompurify, temporary, control), /DOMPurify .* protection passed/);
+    }
+    for (const [link, target] of links) assert.equal(fs.readlinkSync(link), target);
+    const bytes = new Map(Object.keys(selected).map(name => [name,
+      fs.readFileSync(path.join(directories[name], 'package.json'))]));
+    await patchRuntimePackages(root, selected);
+    for (const name of Object.keys(selected)) {
+      const file = path.join(directories[name], 'package.json');
+      assert.deepEqual(fs.readFileSync(file), bytes.get(name));
+      fs.writeFileSync(file, JSON.stringify({...JSON.parse(bytes.get(name)), version: '99.99.99'}));
+      await assert.rejects(patchRuntimePackages(root, {[name]: selected[name]}), /unreviewed .* version/);
+      fs.writeFileSync(file, bytes.get(name));
+    }
+  } finally { fs.rmSync(temporary, {recursive: true}); }
+});
 
 // GHSA-xjj6-f33q-929c: catching fetch's rejection must also prevent an orphan stream crash.
 const undiciRegression = `

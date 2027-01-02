@@ -42,8 +42,8 @@ OpenClaw 的 HTTP/SSE fetch 补丁阻止跨源重定向重放工具请求正文�
 避免源码下载限流影响这项验证。夹具来源和许可见 [`fixtures/mcp-http-fetch`](fixtures/mcp-http-fetch/README.md)。
 
 运行时依赖替换使用 `components.json` 中的官方 npm tarball 和 SHA-512，保留 pnpm 消费者链接。
-当前已审目标支持上游 `v2026.12.16`，更新 qs 至 6.17.2、Hono 至受维护的 v4 分支 4.13.27、
-node-server 至 2.1.13、Seroval 至 1.9.4、fast-xml-parser 至 5.12.1、DOMPurify 至 3.5.2、ws 至 8.23.4，
+当前已审目标支持上游 `v2026.12.16`，更新 qs 至 6.17.2、Hono 至受维护的 v4 分支 4.13.28、
+node-server 至 2.1.13、Seroval 至 1.9.14、fast-xml-parser 至 5.12.1、DOMPurify 至 3.5.3、ws 至 8.23.4，
 以及 npm 内嵌 tar 至 8.1.12、brace-expansion 至 5.1.6；未知版本仍会停止构建。
 Markdown 15.1.1 同步使用 argparse 3.0.5 和 linkify-it 6.1.2，并验证实际消费者解析到这些版本。
 同样的依赖修补在 UI/A2UI 打包前执行，并使 A2UI 旧 bundle 缓存失效，避免内联旧代码。

@@ -71,10 +71,10 @@
       "sha512": "21f93529c2ebc5a1add6871c41a81034534d3aa46dd4b16e7a11271c7cc1f19e9c460231454d5305a888b14882740fa0cb93cbed8d485f7d4334a9119b1b578d"
     },
     "dompurify": {
-      "from": ["3.4.16", "3.4.17", "3.4.18", "3.5.0", "3.5.1"],
-      "version": "3.5.2",
-      "url": "https://registry.npmjs.org/dompurify/-/dompurify-3.5.2.tgz",
-      "sha512": "46fac9b82ebabeb8688fea97eca24233c6f8f37d566246afd0d6a4459867013dbcdc22016137e5f3bc0092a3baafd38f2890e868d70c7b13504480d6f786b33a"
+      "from": ["3.4.16", "3.4.17", "3.4.18", "3.5.0", "3.5.1", "3.5.2"],
+      "version": "3.5.3",
+      "url": "https://registry.npmjs.org/dompurify/-/dompurify-3.5.3.tgz",
+      "sha512": "f41c5f507c1ddc8684c953edb8f26d6f2f734f8acc995637291277025a1666f11ada5d69a15a8707e7e49f2bfcc923960df3455dacace1e133a8d3f6fee7acc5"
     },
     "undici": {
       "from": ["8.11.2", "8.12.2", "8.12.3", "8.12.4", "8.14.0"],
@@ -96,10 +96,10 @@
       "compatibility": {"3.25.76": "v3"}
     },
     "hono": {
-      "from": ["4.13.12", "4.13.13", "4.13.16", "4.13.23", "4.13.24"],
-      "version": "4.13.27",
-      "url": "https://registry.npmjs.org/hono/-/hono-4.13.27.tgz",
-      "sha512": "e42eb05f83f7788a50a44edb2cdbb9103f74e2af4eaca3cfe03917065bbf3c05b6d37df6b6d4e2fdb6d917d8f93c2eb483b8e44b17ba04ece407a5cb722ab699"
+      "from": ["4.13.12", "4.13.13", "4.13.16", "4.13.23", "4.13.24", "4.13.27"],
+      "version": "4.13.28",
+      "url": "https://registry.npmjs.org/hono/-/hono-4.13.28.tgz",
+      "sha512": "2dab0a3daab664f9154c03998f7ef8b61ee50f5517271dcf97a741986ccc8b5280a0b77d2488910013fc9a5037a0a285e49426543dc4b413148d563a0ad0b0b7"
     },
     "@hono/node-server": {
       "from": ["2.1.3", "2.1.5", "2.1.6", "2.1.11"],
@@ -114,10 +114,10 @@
       "sha512": "fbc1672823288dca37f196883de5c7dedb86bcfba019ebbdaa7df4e3bff2b2df26ef07dde01f47e2b5d38bdac3de1453210a98123f0401e6b43290474749ba2e"
     },
     "seroval": {
-      "from": ["1.6.8", "1.6.11", "1.7.0", "1.8.2", "1.9.0"],
-      "version": "1.9.4",
-      "url": "https://registry.npmjs.org/seroval/-/seroval-1.9.4.tgz",
-      "sha512": "0499094db5549646d084fe44d88b482f951de706f7c29253042d2ed528c3fc66bae2b85dd69139337bd4b1ff0c8cd1be9de160268774cd8a1bad6f35e6a3b0e3"
+      "from": ["1.6.8", "1.6.11", "1.7.0", "1.8.2", "1.9.0", "1.9.4"],
+      "version": "1.9.14",
+      "url": "https://registry.npmjs.org/seroval/-/seroval-1.9.14.tgz",
+      "sha512": "d6efececd1e43c85f8c8fb98701601398d007f4b04183df160e00f2e0289144e5b847fc9dc7530ae6a7986ad64b94668d98fab274f8af8edbc244572706b02f4"
     },
     "is-unsafe": {
       "from": ["2.0.2"],

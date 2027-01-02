@@ -77,11 +77,15 @@ def prepare(package, baseline, cache, run=subprocess.run, config_dirs=()):
     cross_spawn_version = config["dcpCrossSpawnVersion"]
     if not re.fullmatch(r"7\.\d+\.\d+", cross_spawn_version):
         raise ValueError("DCP cross-spawn must be pinned within the reviewed major version")
+    parse5_version = config["dcpParse5Version"]
+    if not re.fullmatch(r"8\.\d+\.\d+", parse5_version):
+        raise ValueError("DCP HTML parser must be pinned within the reviewed major version")
     # OpenCode 1.19.6's Npm.add uses this package-specific cache and honors npm
     # overrides, but skips reification if the plugin is already installed.
     # https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/core/src/npm.ts
     expected_overrides = {"seroval": version, "toml": toml_version, "zod": zod_version,
-                          "@babel/core": babel_version, "cross-spawn": cross_spawn_version}
+                          "@babel/core": babel_version, "cross-spawn": cross_spawn_version,
+                          "parse5": parse5_version}
 
     def cache_current(packages):
         package_versions = {}

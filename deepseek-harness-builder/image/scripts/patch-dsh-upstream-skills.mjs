@@ -71,12 +71,12 @@ export async function patchUpstreamSkills(root) {
   const harness = await readFile(harnessPath, 'utf8')
   if (manifest.name !== packageName) throw new Error(`unexpected upstream-skills package: ${manifest.name}`)
   const tarVersion = manifest.dependencies?.tar
-  if (tarVersion === '8.1.9' && sha256(source) === migratedHash && sha256(harness) === migratedHarnessHash) {
+  if (tarVersion === '8.2.5' && sha256(source) === migratedHash && sha256(harness) === migratedHarnessHash) {
     return 'already patched'
   }
   const originalSource = tarVersion === '^7.5.22' && sha256(source) === originalHash
   const previousSource = tarVersion === '8.1.5' && sha256(source) === previousMigratedHash
-  const migratedSource = tarVersion === '8.1.9' && sha256(source) === migratedHash
+  const migratedSource = ['8.1.9', '8.2.5'].includes(tarVersion) && sha256(source) === migratedHash
   if ((!originalSource && !previousSource && !migratedSource)
       || ![originalHarnessHash, migratedHarnessHash].includes(sha256(harness))) {
     throw new Error(`unreviewed upstream-skills archive source or tar dependency: ${tarVersion}`)
@@ -89,11 +89,11 @@ export async function patchUpstreamSkills(root) {
     'blocks.push(Buffer.from(header.block), content, Buffer.alloc(')
   if (sha256(patched) !== migratedHash) throw new Error('upstream-skills migration did not match the reviewed source')
   if (sha256(patchedHarness) !== migratedHarnessHash) throw new Error('upstream-skills fixture did not match the reviewed source')
-  manifest.dependencies.tar = '8.1.9'
+  manifest.dependencies.tar = '8.2.5'
   await writeFile(archivePath, patched, 'utf8')
   await writeFile(harnessPath, patchedHarness, 'utf8')
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
-  return 'migrated to tar 8.1.9'
+  return 'migrated to tar 8.2.5'
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

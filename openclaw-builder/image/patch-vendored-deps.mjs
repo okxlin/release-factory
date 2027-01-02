@@ -414,7 +414,7 @@ export function verifySelectorParser(directory) {
 }
 
 export function verifyHono(directory) {
-  // Hono 4.13.16 fixes CSRF, multipart validation, mount and wildcard routing.
+  // Keep the earlier origin and routing fixes alongside the 4.13.28 protections.
   execFileSync(process.execPath, ['--input-type=module', '-e', `
     import assert from 'node:assert/strict';
     import {createRequire} from 'node:module';
@@ -470,6 +470,77 @@ export function verifyHono(directory) {
     }
     console.log('Hono origin, form and route protections passed');
   `, directory], {timeout: 10000, stdio: 'pipe'});
+  verifyHonoSecurityUpdates(directory);
+}
+
+export function verifyHonoSecurityUpdates(directory, control = 'all') {
+  // GHSA-mw99-gmf7-9h45, GHSA-fp85-3h2p-83r3 and GHSA-c3fr-c59r-vjqg.
+  assert.ok(['all', 'head', 'content-type', 'content-type-work', 'promise'].includes(control));
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {createRequire} from 'node:module';
+    import path from 'node:path';
+    import {performance} from 'node:perf_hooks';
+    const require = createRequire(path.join(process.argv[1], 'package.json'));
+    const {Hono} = require('hono');
+    const control = process.argv[2];
+    if (control === 'all' || control === 'head') {
+      for (const cancelResult of ['resolve', 'reject', 'pending']) {
+        let cancellations = 0;
+        const app = new Hono();
+        app.get('/stream', c => {
+          c.header('X-Message', 'openclaw');
+          return c.body(new ReadableStream({cancel() {
+            cancellations++;
+            if (cancelResult === 'reject') throw new Error('fixture cancellation');
+            if (cancelResult === 'pending') return new Promise(() => {});
+          }}));
+        });
+        const head = await app.request('/stream', {method: 'HEAD'});
+        assert.equal(head.status, 200);
+        assert.equal(head.headers.get('X-Message'), 'openclaw');
+        assert.equal(head.body, null);
+        assert.equal(cancellations, 1, 'HEAD did not cancel its GET stream');
+        const get = await app.request('/stream');
+        assert.equal(cancellations, 1, 'GET stream was cancelled prematurely');
+        const cancelled = get.body.cancel().catch(() => {});
+        if (cancelResult === 'pending') break;
+        await cancelled;
+      }
+    }
+    if (control === 'all' || control.startsWith('content-type')) {
+      const {validator} = require('hono/validator');
+      const app = new Hono();
+      app.post('/json', validator('json', value => value), c => c.json(c.req.valid('json')));
+      for (const contentType of (control === 'content-type-work' ? [] :
+        ['application/json, application/json', 'application/json\", \"application/json'])) {
+        assert.equal((await app.request('/json', {method: 'POST', body: '{}',
+          headers: {'Content-Type': contentType}})).status, 400);
+      }
+      const started = performance.now();
+      for (const contentType of [
+        'application/json; a=' + '\\\\\"'.repeat(128 * 1024),
+        ...(control === 'content-type-work' ? [] : ['application/json; charset=utf-8, application/json']),
+      ]) {
+        const response = await app.request('/json', {method: 'POST', body: '{\"safe\":true}',
+          headers: {'Content-Type': contentType}});
+        assert.equal(response.status, 200);
+        assert.deepEqual(await response.json(), {safe: true});
+      }
+      assert.ok(performance.now() - started < 1500, 'Hono Content-Type parsing exceeded 1.5 seconds');
+    }
+    if (control === 'all' || control === 'promise') {
+      const {renderToReadableStream, renderToString} = require('hono/jsx/dom/server');
+      const {raw} = require('hono/html');
+      const unsafe = '<img src=x onerror=alert(1)>';
+      assert.equal(await new Response(await renderToReadableStream(Promise.resolve(unsafe))).text(),
+        '&lt;img src=x onerror=alert(1)&gt;', 'Hono Promise root emitted unescaped HTML');
+      assert.equal(await new Response(await renderToReadableStream(Promise.resolve(raw('<b>safe</b>')))).text(),
+        '<b>safe</b>', 'trusted HTML Promise lost its contract');
+      assert.throws(() => renderToString(Promise.resolve(unsafe)), /Async component is not supported/);
+    }
+    console.log('Hono ' + control + ' stream, Content-Type and Promise protections passed');
+  `, directory, control], {timeout: 10000, stdio: 'pipe'});
 }
 
 export function verifyHonoNodeServer(directory) {
