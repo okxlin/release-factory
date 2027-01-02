@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
@@ -19,9 +19,8 @@ const archivePath = join(packageRoot, 'src/archive.ts')
 const { readArchive, digestFiles, downloadSkillSet, fetchArchive } = await import(pathToFileURL(archivePath))
 const upstreamFixture = await import(pathToFileURL(join(packageRoot, 'tests/harness.ts')))
 const require = createRequire(join(packageRoot, 'package.json'))
-const tarDirectory = dirname(dirname(dirname(dirname(require.resolve('tar')))))
-const tarManifest = JSON.parse(await readFile(join(tarDirectory, 'package.json'), 'utf8'))
-assert.equal(tarManifest.version, '8.1.9', 'the actual upstream-skills consumer must resolve the reviewed tar')
+const tarManifest = JSON.parse(await readFile(require.resolve('tar/package.json'), 'utf8'))
+assert.equal(tarManifest.version, '8.2.5', 'the actual upstream-skills consumer must resolve the reviewed tar')
 
 const selection = { repository: 'vendor/skills', commit: 'a'.repeat(40), directory: 'skills', exclude: ['skills/excluded'], license: 'LICENSE' }
 const kept = { LICENSE: 'MIT\n', 'skills/a.md': '# Skill\n多字节内容\n', 'skills/b/data': 'payload' }
@@ -176,15 +175,21 @@ test('patch is idempotent and rejects source, manifest and symlink drift without
   assert.equal(await patchUpstreamSkills(stage), 'already patched')
   const previousSource = source.replace('tree/v8.1.9#list-the-entries', 'tree/v8.1.5#list-the-entries')
   assert.notEqual(previousSource, source)
-  await writeFile(join(stage, 'package.json'), manifest.replace('"tar": "8.1.9"', '"tar": "8.1.5"'))
+  await writeFile(join(stage, 'package.json'), manifest.replace('"tar": "8.2.5"', '"tar": "8.1.5"'))
   await writeFile(join(stage, 'src/archive.ts'), previousSource)
-  assert.equal(await patchUpstreamSkills(stage), 'migrated to tar 8.1.9')
+  assert.equal(await patchUpstreamSkills(stage), 'migrated to tar 8.2.5')
   assert.equal(await readFile(join(stage, 'src/archive.ts'), 'utf8'), source)
   assert.equal(await readFile(join(stage, 'tests/harness.ts'), 'utf8'), harness)
-  assert.equal(JSON.parse(await readFile(join(stage, 'package.json'), 'utf8')).dependencies.tar, '8.1.9')
+  assert.equal(JSON.parse(await readFile(join(stage, 'package.json'), 'utf8')).dependencies.tar, '8.2.5')
   assert.equal(await patchUpstreamSkills(stage), 'already patched')
-  for (const version of ['8.1.5', '8.1.8', '^8.1.9']) {
-    const unreviewed = manifest.replace('"tar": "8.1.9"', `"tar": "${version}"`)
+  await writeFile(join(stage, 'package.json'), manifest.replace('"tar": "8.2.5"', '"tar": "8.1.9"'))
+  assert.equal(await patchUpstreamSkills(stage), 'migrated to tar 8.2.5')
+  assert.equal(await readFile(join(stage, 'src/archive.ts'), 'utf8'), source)
+  assert.equal(await readFile(join(stage, 'tests/harness.ts'), 'utf8'), harness)
+  assert.equal(JSON.parse(await readFile(join(stage, 'package.json'), 'utf8')).dependencies.tar, '8.2.5')
+  assert.equal(await patchUpstreamSkills(stage), 'already patched')
+  for (const version of ['8.1.5', '8.1.8', '8.2.4', '^8.2.5']) {
+    const unreviewed = manifest.replace('"tar": "8.2.5"', `"tar": "${version}"`)
     await writeFile(join(stage, 'package.json'), unreviewed)
     await assert.rejects(patchUpstreamSkills(stage), /unreviewed/)
     assert.equal(await readFile(join(stage, 'package.json'), 'utf8'), unreviewed)

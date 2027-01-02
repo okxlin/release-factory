@@ -23,7 +23,8 @@ class DcpTests(unittest.TestCase):
         (self.baseline / "package.json").write_text(json.dumps({"config": {
             "dcpPackage": PACKAGE, "dcpSerovalVersion": "1.6.9",
             "dcpTomlVersion": "5.0.1", "dcpZodVersion": "4.6.6",
-            "dcpBabelVersion": "7.29.13", "dcpCrossSpawnVersion": "7.1.2"}}))
+            "dcpBabelVersion": "7.29.13", "dcpCrossSpawnVersion": "7.1.2",
+            "dcpParse5Version": "8.1.1"}}))
         self.cache = self.root / "cache"
         self.directory = self.cache / "opencode/packages" / PACKAGE
         self.config = self.root / "config/opencode"
@@ -33,7 +34,7 @@ class DcpTests(unittest.TestCase):
         MODULE.prepare(package, self.baseline, self.cache, self.run, config_dirs=[self.config])
 
     def seed(self, serializer, override=None, toml="5.0.1", zod="4.6.6", babel="7.29.13",
-             cross_spawn="7.1.2"):
+             cross_spawn="7.1.2", parse5="8.1.1"):
         (self.directory / "node_modules/@tarquinen/opencode-dcp").mkdir(parents=True, exist_ok=True)
         data = {"dependencies": {"@tarquinen/opencode-dcp": "3.1.15"},
                 "overrides": {"unrelated": "2.0.0"}, "description": "keep this"}
@@ -47,13 +48,16 @@ class DcpTests(unittest.TestCase):
             data["overrides"]["@babel/core"] = babel
         if cross_spawn:
             data["overrides"]["cross-spawn"] = cross_spawn
+        if parse5:
+            data["overrides"]["parse5"] = parse5
         (self.directory / "package.json").write_text(json.dumps(data))
         (self.directory / "package-lock.json").write_text(json.dumps({"packages": {
             "node_modules/seroval": {"version": serializer},
             "node_modules/toml": {"version": toml},
             "node_modules/zod": {"version": zod},
             "node_modules/@babel/core": {"version": babel},
-            "node_modules/cross-spawn": {"version": cross_spawn}}}))
+            "node_modules/cross-spawn": {"version": cross_spawn},
+            "node_modules/parse5": {"version": parse5}}}))
 
     def seed_config(self, zod="4.6.6", toml="5.0.1", cross_spawn="7.1.2", nested=False):
         plugin = "node_modules/@opencode-ai/plugin"
@@ -80,7 +84,8 @@ class DcpTests(unittest.TestCase):
         self.prepare()
         data = json.loads((self.directory / "package.json").read_text())
         self.assertEqual(data["overrides"], {"seroval": "1.6.9", "toml": "5.0.1", "zod": "4.6.6",
-                                             "@babel/core": "7.29.13", "cross-spawn": "7.1.2"})
+                                             "@babel/core": "7.29.13", "cross-spawn": "7.1.2",
+                                             "parse5": "8.1.1"})
         config = json.loads((self.config / "package.json").read_text())
         self.assertEqual(config["overrides"], {"@opencode-ai/plugin": {
             "zod": "4.6.6", "effect": {"toml": "5.0.1"},
@@ -93,7 +98,7 @@ class DcpTests(unittest.TestCase):
         data = json.loads((self.directory / "package.json").read_text())
         self.assertEqual(data["overrides"], {"unrelated": "2.0.0", "seroval": "1.6.9", "toml": "5.0.1",
                                              "zod": "4.6.6", "@babel/core": "7.29.13",
-                                             "cross-spawn": "7.1.2"})
+                                             "cross-spawn": "7.1.2", "parse5": "8.1.1"})
         self.assertEqual(data["description"], "keep this")
         self.assertEqual(data["dependencies"], {"@tarquinen/opencode-dcp": "3.1.15"})
         self.run.assert_called_once_with(["npm", "install", "--prefix", str(self.directory),
@@ -112,7 +117,8 @@ class DcpTests(unittest.TestCase):
 
     def test_stale_cache_dependency_is_refreshed_with_current_overrides(self):
         for name, version in (("toml", "4.3.0"), ("zod", "4.1.8"),
-                              ("@babel/core", "7.29.0"), ("cross-spawn", "7.0.6")):
+                              ("@babel/core", "7.29.0"), ("cross-spawn", "7.0.6"),
+                              ("parse5", "7.3.0")):
             with self.subTest(package=name):
                 self.seed("1.6.9", "1.6.9")
                 lock = json.loads((self.directory / "package-lock.json").read_text())
@@ -137,6 +143,38 @@ class DcpTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cross-spawn.*reviewed major"):
             self.prepare()
         self.assertFalse(self.cache.exists())
+
+    def test_parse5_override_is_seeded_for_the_default_plugin(self):
+        data = json.loads((self.baseline / "package.json").read_text())
+        data["config"]["dcpParse5Version"] = "8.1.1"
+        (self.baseline / "package.json").write_text(json.dumps(data))
+        self.prepare()
+        actual = json.loads((self.directory / "package.json").read_text())
+        self.assertEqual(actual["overrides"].get("parse5"), "8.1.1")
+        self.run.assert_not_called()
+
+    def test_parse5_major_is_preserved(self):
+        data = json.loads((self.baseline / "package.json").read_text())
+        data["config"]["dcpParse5Version"] = "9.0.0"
+        (self.baseline / "package.json").write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "HTML parser.*reviewed major"):
+            self.prepare()
+        self.assertFalse(self.cache.exists())
+
+    def test_stale_parse5_cache_is_refreshed_before_plugin_load(self):
+        data = json.loads((self.baseline / "package.json").read_text())
+        data["config"]["dcpParse5Version"] = "8.1.1"
+        (self.baseline / "package.json").write_text(json.dumps(data))
+        self.seed("1.6.9", "1.6.9")
+        manifest = json.loads((self.directory / "package.json").read_text())
+        manifest["overrides"]["parse5"] = "8.1.1"
+        (self.directory / "package.json").write_text(json.dumps(manifest))
+        lock = json.loads((self.directory / "package-lock.json").read_text())
+        lock["packages"]["node_modules/parse5"] = {"version": "7.3.0"}
+        (self.directory / "package-lock.json").write_text(json.dumps(lock))
+        self.prepare()
+        self.run.assert_called_once_with(["npm", "install", "--prefix", str(self.directory),
+                                         "--ignore-scripts", "--no-audit", "--no-fund"], check=True)
 
     def test_stale_config_dependencies_are_refreshed_without_changing_other_overrides(self):
         self.seed_config(zod="4.1.8", toml="4.3.0")

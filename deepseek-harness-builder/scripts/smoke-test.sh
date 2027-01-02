@@ -226,6 +226,7 @@ assert_directory_picker_workspace_default() {
         -i "${container_name}" node --input-type=module - <<'NODE'
 import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -260,7 +261,9 @@ await mkdir(workspaceProbe, { recursive: true });
 await mkdir(homeProbe, { recursive: true });
 try {
   const { default: BrowseDirectoryPicker } = await import(pathToFileURL(modulePath));
-  const context = { reflect: { provide() {} } };
+  const require = createRequire(modulePath);
+  const { Context } = await import(pathToFileURL(require.resolve('@deepseek-ai/cordis')));
+  const context = new Context();
   const picker = new BrowseDirectoryPicker(context, { maxEntries: 1000 });
   const listing = await picker.capability().list();
   const names = listing.entries.map((entry) => entry.name);

@@ -20,9 +20,9 @@ DCP is installed in the user's configuration/cache when enabled; its AGPL-3.0-or
 license and source are available at
 https://github.com/Tarquinen/opencode-dynamic-context-pruning.
 
-The default DCP cache pins `seroval` to 1.9.4, `toml` to 5.0.1,
-`zod` to 4.6.7, Babel core to 7.29.21 and `cross-spawn` to 7.1.2 (all MIT)
-through npm overrides.
+The default DCP cache pins `seroval` to 1.9.14, `toml` to 5.0.1,
+`zod` to 4.6.7, Babel core to 7.29.21, `cross-spawn` to 7.1.2 and
+`parse5` to 8.1.1 (all MIT) through npm overrides.
 These retain the reviewed serializer, TOML parser and Zod security policy for
 the updated DCP release, and keep its TUI compiler on Babel 7.
 Seroval 1.6.11 fixed typed-array constructor injection and RegExp-source
@@ -116,6 +116,60 @@ npm latest versions, and their native baseline and plugin contracts are unchange
 Update the version and both optional dependencies together, then regenerate the
 lock with `npm install --package-lock-only --ignore-scripts`. Verify both native
 architectures, the default plugin path, and the image/userland vulnerability scans.
+
+The 2027-01-02 refresh pins the default cache's HTML parser to
+[parse5 8.1.1](https://registry.npmjs.org/parse5/8.1.1) (MIT).
+The [2026-12-27 workflow](https://github.com/okxlin/release-factory/actions/runs/52098973971)
+blocked both architectures on HIGH CVE-2026-133245 in parse5 7.3.0; no fixed 7.x
+release is available. Version 8 is ESM-only, while the actual
+`babel-plugin-jsx-dom-expressions` 0.40.14 consumer uses CommonJS `require`.
+The real consumer loads the replacement on Node 24.21 and Bun 1.4.5, and its HTML,
+table and SVG transforms produce the same output as the old parser.
+`prepare-dcp-dependencies.py` seeds the reviewed major-8 override and refreshes
+stale default-cache lockfiles before loading the plugin; custom selections keep
+their policy. This checks the compiler's module/API boundary, not rendered TUI
+behavior. Image and installed-userland scans retain their existing policy, and
+the previously documented moderate advisories remain separate findings.
+
+This refresh also advances the default-cache serializer to
+[Seroval 1.9.14](https://registry.npmjs.org/seroval/1.9.14) (MIT) within major 1.
+Node 24.21 and Bun 1.4.5 pass JSON roundtrips, the installed HeadersPlugin and
+Solid's actual `Serializer.write` consumer, and invalid-input rejection. All
+five distributed DCP TSX files compile through the installed OpenTUI universal
+renderer. DCP's distributed persistence still uses `JSON.stringify`; these
+checks do not establish rendered TUI behavior or the executable's embedded
+dependency graph. Existing default caches are refreshed once, and a subsequent
+prepare leaves the current dependency installation untouched.
+
+The global npm bundle is independently pinned to
+[npm 12.2.3](https://registry.npmjs.org/npm/12.2.3) (Artistic-2.0), the version
+previously selected by the floating global npm installation. Its supported Node
+range is `^22.22.2 || ^24.15.0 || >=26.0.0`; this image uses Node 24.
+The npm archive SHA-256 is
+`fa0711dd513fa1386bbad3962a292cb813461cb57dedf07d6eb7efe76dffe897`.
+Its bundled [tar 8.2.5](https://registry.npmjs.org/tar/8.2.5) (BlueOak-1.0.0,
+Node >=22) has archive SHA-256
+`301a85bc55a478e0e215376c309f49230a88328414cf4d60879183376e92bed3`.
+The old npm tree is removed before the checksum-verified replacement is copied.
+
+The npm 12 bundle has seven tar consumers. Three match the earlier reviewed
+npm 11 consumers; four have new, independently verified source hashes.
+The migration uses tar 8's stream API and preserves late source-integrity
+failures. Pacote 22's `patchedDependencies` stripping keeps the source manifest,
+UTF-8, LF/CRLF and nested manifests intact; its tar 8 write callback also handles
+hardlinked top-level manifests. Existing temporary-copy cleanup,
+`--global=false` and libnpmdiff's `allowRemote` policy remain in the consumer code.
+The [tar 8 write-entry contract](https://github.com/isaacs/node-tar/blob/v8.2.5/src/write-entry.ts)
+defines the body, size and link fields used by this callback.
+
+The independent npm-bundle stage exercises real pack, install, offline ci,
+npx/exec, diff, stage download and node-gyp header consumers, plus all seven
+late-integrity input tests. Pack JSON is checked using npm 12's package-name
+keys while retaining content, checksum, size and permission assertions.
+The earlier full-image scan reported 22 fixable HIGH findings in npm's tar
+7.5.22. Full-image and installed-userland gates retain the existing policy and
+must be rerun for this replacement; this does not claim a vulnerability-free
+operating-system image.
 
 Security evidence reviewed on 2026-11-14: the release has no standalone SBOM
 asset. Trivy can inspect package metadata and installed DCP files, but cannot

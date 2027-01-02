@@ -4,11 +4,12 @@
   "private": true,
   "config": {
     "dcpPackage": "@tarquinen/opencode-dcp@3.2.2",
-    "dcpSerovalVersion": "1.9.4",
+    "dcpSerovalVersion": "1.9.14",
     "dcpTomlVersion": "5.0.1",
     "dcpZodVersion": "4.6.7",
     "dcpBabelVersion": "7.29.21",
-    "dcpCrossSpawnVersion": "7.1.2"
+    "dcpCrossSpawnVersion": "7.1.2",
+    "dcpParse5Version": "8.1.1"
   },
   "optionalDependencies": {
     "opencode-linux-x64-baseline": "1.19.6",

@@ -120,3 +120,14 @@ before mutation. Previous reviewed SDK releases retain their nested layout.
 The extracted release passes Express, redirects, Zod CJS/ESM and Sandbox Runtime
 checks after replacement; repeated replacement preserves the dependency-tree
 hash. Both native image builds and image vulnerability scans remain CI gates.
+
+The 2027-01-02 review also covers this release's separate root
+`node_modules/ws` 8.23.0, declared as `^8.14.2` by code-server. Its
+`out/node/wsRouter.js` creates a `WebSocket.Server({noServer: true})`, and the
+health route uses `handleUpgrade`, `addEventListener` and JSON replies. Replace
+this exact source version with the same locked MIT-licensed ws 8.23.4 used by
+VS Code to fix CVE-2026-162250, CVE-2026-162251, CVE-2026-162252 and
+CVE-2026-162253. Both consumer-relative module resolutions, CJS/ESM entry points,
+echo, heartbeat and bounded automatic-Pong behavior are verified after
+replacement. Unknown root versions and unsafe paths reject before mutation;
+the existing rollback and idempotency checks cover both ws trees.

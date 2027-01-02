@@ -55,7 +55,7 @@ The OpenClaw upstream workflow passes `OPENCLAW_IMAGE_APT_PACKAGES=libgnutls30`
 so the upstream Dockerfile refreshes the runtime GnuTLS package before the
 vulnerability gate runs.
 When the host does not provide `trivy`, the gate uses the pinned
-`aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb`
+`aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36`
 container image. Set `TRIVY_DOCKER_IMAGE` when bumping
 Trivy intentionally.
 
@@ -107,7 +107,7 @@ when updating that source or dependency.
 
 Both DeepSeek Harness workflows additionally run
 `deepseek-harness-builder/scripts/check-caddy-vulnerabilities.sh` with
-`govulncheck 1.7.0`. Its custom Caddy build:
+`govulncheck 1.11.0`. Its custom Caddy build:
 
 - patches go-authcrunch `1.5.0` to remove the unused GPG public-key parser;
 - uses checksum-verified Caddy `2.11.9`, caddy-security `1.6.2` and

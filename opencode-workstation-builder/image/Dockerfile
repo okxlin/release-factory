@@ -1,5 +1,37 @@
 # syntax=docker/dockerfile:1.7
 ARG GO_TOOLS_IMAGE=docker.io/library/golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e
+
+FROM node:24-bookworm-slim AS npm-bundle
+ARG NPM_VERSION=12.2.3
+ARG NPM_ARCHIVE_SHA256=fa0711dd513fa1386bbad3962a292cb813461cb57dedf07d6eb7efe76dffe897
+ARG NPM_TAR_VERSION=8.2.5
+ARG NPM_TAR_ARCHIVE_SHA256=301a85bc55a478e0e215376c309f49230a88328414cf4d60879183376e92bed3
+ADD --checksum=sha256:${NPM_ARCHIVE_SHA256} \
+    https://registry.npmjs.org/npm/-/npm-${NPM_VERSION}.tgz /tmp/npm.tgz
+ADD --checksum=sha256:${NPM_TAR_ARCHIVE_SHA256} \
+    https://registry.npmjs.org/tar/-/tar-${NPM_TAR_VERSION}.tgz /tmp/npm-tar.tgz
+COPY scripts/patch-npm-tar.mjs scripts/test-npm-tar.mjs scripts/test-npm-tar-input.mjs /tmp/
+RUN mkdir -p /opt/npm \
+    && tar -xzf /tmp/npm.tgz -C /opt/npm --strip-components=1 \
+    && rm -rf /opt/npm/node_modules/tar \
+    && mkdir /opt/npm/node_modules/tar \
+    && tar -xzf /tmp/npm-tar.tgz -C /opt/npm/node_modules/tar --strip-components=1
+COPY scripts/npm-tar-input.cjs /opt/npm/node_modules/release-factory-tar-input.cjs
+RUN node /tmp/patch-npm-tar.mjs /opt/npm "${NPM_TAR_VERSION}" \
+    && test "$(node /opt/npm/bin/npm-cli.js --version)" = "${NPM_VERSION}" \
+    && test "$(node /opt/npm/bin/npx-cli.js --version)" = "${NPM_VERSION}" \
+    && node /tmp/test-npm-tar.mjs /opt/npm \
+    && node /tmp/test-npm-tar-input.mjs /opt/npm \
+    && mkdir /opt/npm/release-factory \
+    && cp /tmp/test-npm-tar.mjs /tmp/test-npm-tar-input.mjs /opt/npm/release-factory/ \
+    && printf 'npm %s\nsource sha256 %s\ntar %s\nsource sha256 %s\n' \
+        "${NPM_VERSION}" "${NPM_ARCHIVE_SHA256}" "${NPM_TAR_VERSION}" "${NPM_TAR_ARCHIVE_SHA256}" \
+        > /opt/npm/release-factory/TAR_MIGRATION.txt \
+    && sha256sum /tmp/patch-npm-tar.mjs /opt/npm/node_modules/release-factory-tar-input.cjs \
+        >> /opt/npm/release-factory/TAR_MIGRATION.txt \
+    && rm -f /tmp/npm.tgz /tmp/npm-tar.tgz /tmp/patch-npm-tar.mjs \
+        /tmp/test-npm-tar.mjs /tmp/test-npm-tar-input.mjs
+
 FROM ${GO_TOOLS_IMAGE} AS workstation-go-tools
 ARG ACTIONLINT_VERSION=1.7.12
 ARG ACTIONLINT_SOURCE_SHA256=454800bd4f854592bcfe79b161f71d56e35940eb7016e48a26dd356adc9d400a
@@ -102,7 +134,7 @@ RUN apt-get update \
         pigz \
         yq \
         tldr \
-    && npm install -g @code-yeongyu/comment-checker corepack npm pnpm yarn \
+    && npm install -g @code-yeongyu/comment-checker corepack pnpm yarn \
     && ln -sf /usr/local/lib/node_modules/@code-yeongyu/comment-checker/cli.js /usr/local/bin/comment-checker \
     && mkdir -p /usr/local/lib/docker/cli-plugins \
     && ln -sf /usr/libexec/docker/cli-plugins/docker-compose /usr/local/lib/docker/cli-plugins/docker-compose \
@@ -112,7 +144,10 @@ RUN apt-get update \
     && corepack prepare pnpm@latest --activate \
     && corepack prepare yarn@stable --activate \
     && npm cache clean --force \
+    && rm -rf /usr/local/lib/node_modules/npm \
     && rm -rf /var/lib/apt/lists/*
+
+COPY --from=npm-bundle /opt/npm/ /usr/local/lib/node_modules/npm/
 
 RUN if getent group "${USER_GID}" >/dev/null; then \
       existing_group="$(getent group "${USER_GID}" | cut -d: -f1)"; \

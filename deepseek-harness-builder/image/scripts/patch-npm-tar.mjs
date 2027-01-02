@@ -102,7 +102,7 @@ const manifests = [
 ]
 
 export async function patchNpmTar(root, version) {
-  if (version !== '8.2.2') throw new Error(`unreviewed npm tar version: ${version}`)
+  if (!['8.2.2', '8.2.5'].includes(version)) throw new Error(`unreviewed npm tar version: ${version}`)
   const canonicalRoot = await realpath(root)
   const updates = []
   const readTarget = async path => {
